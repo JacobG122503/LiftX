@@ -22,6 +22,141 @@
         window.__liftxTheme(bg, accent);
     };
 
+    // ── Swipe a set row left to delete it ──
+    // Each row (.swipe > .set-row) follows your finger over a red Delete button behind it.
+    // Let go past the halfway point (or flick) and it deletes; past the button's width it stays open
+    // and the button deletes on tap; anything less snaps back. Vertical drags scroll as usual.
+    // Runs in JS so the row moves every frame without re-rendering the lift.
+    const SWIPE_OPEN = 92;        // px the row rests at when left open
+    let swipeOpen = null;         // the one row left open, across all exercise cards
+
+    function swipeSet(w, x, animate) {
+        const row = w.querySelector('.set-row');
+        if (!row) return;
+        const width = w.offsetWidth || 1;
+        w.classList.toggle('swipe-anim', !!animate);
+        w.classList.add('swipe-active');
+        w.classList.toggle('swipe-armed', -x > width * 0.5);
+        row.style.transform = x ? 'translate3d(' + x + 'px,0,0)' : '';
+        w.style.setProperty('--reveal', Math.max(0, -x) + 'px');
+        w.style.setProperty('--p', Math.min(1, -x / SWIPE_OPEN).toFixed(3));
+    }
+    function swipeClose(w) {
+        if (!w) return;
+        if (swipeOpen === w) swipeOpen = null;
+        swipeSet(w, 0, true);
+        clearTimeout(w.__swipeT);
+        w.__swipeT = setTimeout(function () {
+            if (swipeOpen !== w && !w.__removing) w.classList.remove('swipe-active', 'swipe-anim', 'swipe-armed');
+        }, 300);
+    }
+    function swipeRemove(w, ref) {
+        if (w.__removing) return;
+        w.__removing = true;
+        if (swipeOpen === w) swipeOpen = null;
+        clearTimeout(w.__swipeT);
+        // 1. the row slides the rest of the way off, 2. the gap closes, 3. the set is deleted
+        swipeSet(w, -w.offsetWidth, true);
+        w.classList.add('swipe-armed');
+        setTimeout(function () {
+            w.style.height = w.offsetHeight + 'px';
+            void w.offsetHeight;
+            w.classList.add('swipe-collapse');
+            w.style.height = '0px';
+            setTimeout(function () {
+                const idx = parseInt(w.dataset.idx, 10);
+                ref.invokeMethodAsync('SwipeDelete', idx).then(function () {
+                    // Still here (the set couldn't be deleted): put it back
+                    if (w.isConnected) {
+                        w.__removing = false;
+                        w.classList.remove('swipe-collapse');
+                        w.style.height = '';
+                        swipeClose(w);
+                    }
+                });
+            }, 230);
+        }, 210);
+    }
+
+    // Tapping anywhere outside the open row closes it
+    document.addEventListener('touchstart', function (e) {
+        if (swipeOpen && !swipeOpen.contains(e.target)) swipeClose(swipeOpen);
+    }, { capture: true, passive: true });
+
+    L.swipeRows = function (root, ref) {
+        if (!root || root.__swipe) return;
+        root.__swipe = true;
+        let w = null, sx = 0, sy = 0, base = 0, x = 0, mode = null, lastX = 0, lastT = 0, v = 0;
+
+        root.addEventListener('touchstart', function (e) {
+            w = null;
+            if (e.touches.length !== 1) return;
+            const hit = e.target.closest && e.target.closest('.swipe');
+            if (!hit || hit.__removing || e.target.closest('.swipe-del')) return;
+            w = hit;
+            sx = lastX = e.touches[0].clientX;
+            sy = e.touches[0].clientY;
+            lastT = e.timeStamp;
+            base = x = swipeOpen === w ? -SWIPE_OPEN : 0;
+            mode = null;
+            v = 0;
+        }, { passive: true });
+
+        root.addEventListener('touchmove', function (e) {
+            if (!w) return;
+            const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+            if (!mode) {
+                if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+                // Only a mostly sideways drag swipes (leftward, or rightward to close an open row)
+                mode = Math.abs(dx) > Math.abs(dy) * 1.2 && (dx < 0 || base < 0) ? 'x' : 'y';
+                if (mode === 'y') { w = null; return; }
+                sx = t.clientX; // start from here so the row doesn't jump by the 8px dead zone
+                clearTimeout(w.__swipeT);
+            }
+            e.preventDefault();
+            const raw = base + (t.clientX - sx);
+            // Rubber band past the right edge, free to the left
+            x = raw > 0 ? raw * 0.2 : raw;
+            const dt = e.timeStamp - lastT;
+            if (dt > 0) v = 0.7 * ((t.clientX - lastX) / dt) + 0.3 * v;
+            lastX = t.clientX;
+            lastT = e.timeStamp;
+            swipeSet(w, Math.min(0, x), false);
+        }, { passive: false });
+
+        function end() {
+            if (!w || mode !== 'x') { w = null; return; }
+            const el = w, width = el.offsetWidth;
+            w = null;
+            el.__swiped = Date.now();
+            if (-x > width * 0.5 || (v < -1.1 && -x > 40)) swipeRemove(el, ref);
+            else if ((-x > SWIPE_OPEN * 0.55 && v < 0.3) || v < -0.35) {
+                if (swipeOpen && swipeOpen !== el) swipeClose(swipeOpen);
+                swipeOpen = el;
+                swipeSet(el, -SWIPE_OPEN, true);
+            }
+            else swipeClose(el);
+        }
+        root.addEventListener('touchend', end, { passive: true });
+        root.addEventListener('touchcancel', function () { if (w) { const el = w; w = null; swipeClose(el); } }, { passive: true });
+
+        // Capture phase, so this runs before Blazor's handlers: the Delete button deletes,
+        // and a tap that ends a swipe (or lands on an open row) doesn't also press a box
+        root.addEventListener('click', function (e) {
+            const el = e.target.closest && e.target.closest('.swipe');
+            if (!el) return;
+            if (e.target.closest('.swipe-del')) {
+                e.stopPropagation();
+                e.preventDefault();
+                swipeRemove(el, ref);
+            } else if ((el.__swiped && Date.now() - el.__swiped < 350) || swipeOpen === el) {
+                e.stopPropagation();
+                e.preventDefault();
+                if (swipeOpen === el) swipeClose(el);
+            }
+        }, true);
+    };
+
     // ── Save to Files ──
     // iOS web apps can't overwrite a file directly, so we hand the file to the share sheet,
     // where "Save to Files" lets you pick the folder and replace the old copy.

@@ -1,6 +1,5 @@
 @* Ported from LiftoffVisualizer's Home.razor. Same stats, now fed by LiftX's own data. *@
 @inherits StateComponent
-@inject IJSRuntime JS
 
 @{
     var st = Snap;
@@ -16,70 +15,6 @@
 }
 else
 {
-    <div class="page-header">
-        <div>
-            <h2 class="page-title">Your Lifting Journey</h2>
-            <p class="page-subtitle">
-                @st.TotalWorkouts workouts tracked across @st.ExerciseNames.Count exercises since @st.FirstDate.ToString("MMM yyyy")
-            </p>
-        </div>
-        <button class="share-btn" @onclick="ShareProgress" title="Share your progress">
-            <Icon Name="share" Size="18" /> Share
-        </button>
-    </div>
-
-    <div class="summary-grid">
-        <div class="summary-card">
-            <div class="summary-card-value">@st.TotalWorkouts</div>
-            <div class="summary-card-label">Total Workouts</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-card-value">@st.ExerciseNames.Count</div>
-            <div class="summary-card-label">Exercises</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-card-value">@st.TotalVolume.ToString("N0")</div>
-            <div class="summary-card-label">Total Lbs Lifted</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-card-value">@st.TotalSets.ToString("N0")</div>
-            <div class="summary-card-label">Total Sets</div>
-        </div>
-        <div class="summary-card">
-            <div class="summary-card-value">@((DateTime.Now - st.FirstDate).Days)</div>
-            <div class="summary-card-label">Days Since Start</div>
-        </div>
-    </div>
-
-    <details class="more-stats-section">
-        <summary class="more-stats-toggle">More Stats</summary>
-        <div class="more-stats-grid">
-            @Stat("🔥", st.LongestStreak.ToString(), "Longest Streak (days)")
-            @Stat("😴", st.LongestBreak.ToString(), "Longest Break (days)")
-            @Stat("⭐", st.FavoriteExercise, "Favorite Exercise")
-            @Stat("📈", st.MostImprovedExercise, $"Most Improved (+{st.MostImprovedGain:N0} lbs)")
-            @Stat("📅", st.MostActiveWeekday, "Day you train most often")
-            @Stat("🗓️", st.PeakMonth, "Your most active month")
-            @Stat("📊", st.AvgWorkoutsPerWeek.ToString(), "Avg Workouts / Week")
-            @Stat("💪", st.TotalRepsAllTime.ToString("N0"), "Total Reps All Time")
-            @Stat("🏋️", $"{ExerciseInfo.Num(st.HeaviestLift)} lbs", $"Heaviest Lift ({st.HeaviestExercise})")
-            @Stat("⚡", st.MaxSetsInSession.ToString(), "Most Sets in One Day", st.MaxSetsDate)
-            @Stat("🔄", st.MaxRepsInSession.ToString(), $"Most Reps: {st.MaxRepsExercise}", st.MaxRepsDate)
-            @Stat("💥", $"{st.MaxVolumeInSession:N0} lbs", "Best Volume in One Day", st.MaxVolumeDate)
-            @Stat("🧩", st.MaxExercisesInSession.ToString(), "Most Exercises in One Day", st.MaxExercisesDate)
-            @Stat("🌱", st.FirstExercise, "First Exercise Ever Logged")
-        </div>
-        <div class="more-stats-grid">
-            @Stat("📅", string.IsNullOrEmpty(st.MostConsistentMonth) ? "-" : st.MostConsistentMonth, "Most Consistent Month")
-            @Stat("⏱️", st.AvgWorkoutDuration > 0 ? st.AvgWorkoutDuration.ToString("N1") + " min" : "-", "Avg Workout Duration (Liftoff lifts)")
-            @Stat("🌅", TimeText(st.EarliestWorkoutTime), "Earliest Workout Time", st.EarliestWorkoutDate)
-            @Stat("🌙", TimeText(st.LatestWorkoutTime), "Latest Workout Time", st.LatestWorkoutDate)
-            @Stat("🏷️", st.MostFrequentWorkoutName, "Most Frequent Workout Name")
-            @Stat("🏋️‍♂️", st.MostUsedWeight > 0 ? ExerciseInfo.Num(st.MostUsedWeight) : "-", "Most Used Weight")
-            @Stat("🚴", st.TotalDistance > 0 ? st.TotalDistance.ToString("N1") : "-", "Total Distance (mi)")
-        </div>
-    </details>
-
     <div class="muscle-pills">
         <button class="muscle-pill @(_selectedMuscle == "All" ? "active" : "")" @onclick='() => _selectedMuscle = "All"'>
             All <span class="pill-count">@st.ExerciseNames.Count</span>
@@ -168,31 +103,12 @@ else
     }
 }
 
-@if (_showSharePreview)
-{
-    <div class="overlay" @onclick="() => _showSharePreview = false">
-        <div class="share-preview-modal" @onclick:stopPropagation="true">
-            <div class="share-preview-header">
-                <span>Share Your Progress</span>
-                <button class="icon-btn" @onclick="() => _showSharePreview = false"><Icon Name="x" /></button>
-            </div>
-            <img src="@_previewImageUrl" class="share-preview-img" alt="Share preview" />
-            <div class="share-preview-actions">
-                <button class="btn-ghost" @onclick="() => _showSharePreview = false">Cancel</button>
-                <button class="btn-3d btn-small" @onclick="ConfirmShare"><Icon Name="share" Size="16" /> Share / Download</button>
-            </div>
-        </div>
-    </div>
-}
-
 @code {
     private string _selectedMuscle = "All";
     private string _searchQuery = "";
     private string _globalMetric = "est1rm";
     private int _globalDays = 0;
     private string _sortOrder = "recent";
-    private bool _showSharePreview;
-    private string _previewImageUrl = "";
 
     private static readonly (string Label, int Days)[] TimeRanges =
         { ("15D", 15), ("30D", 30), ("90D", 90), ("6M", 180), ("1Y", 365), ("All", 0) };
@@ -201,29 +117,6 @@ else
         { ("est1rm", "Est. 1RM"), ("weight", "Max Weight"), ("volume", "Volume"), ("reps", "Total Reps") };
 
     private StatsSnapshot Snap => S.Stats;
-
-    private RenderFragment Stat(string icon, string value, string label, DateTime? date = null) => __builder =>
-    {
-        <div class="more-stat-card">
-            <div class="more-stat-icon">@icon</div>
-            <div class="more-stat-value" style="@StatFontSize(value)">@value</div>
-            <div class="more-stat-label">@label</div>
-            @if (date.HasValue && date.Value != default)
-            {
-                <div class="more-stat-date">on @date.Value.ToString("MMM d, yyyy")</div>
-            }
-        </div>
-    };
-
-    private static string TimeText(TimeSpan? t) => t.HasValue ? DateTime.Today.Add(t.Value).ToString("h:mm tt") : "-";
-
-    private static string StatFontSize(string val) => val.Length switch
-    {
-        > 20 => "font-size:0.75rem",
-        > 14 => "font-size:0.9rem",
-        > 10 => "font-size:1rem",
-        _ => ""
-    };
 
     private List<ExerciseSummary> PeriodData(StatsSnapshot st, string name)
     {
@@ -260,36 +153,4 @@ else
             _ => (object)(DateTime.MaxValue - st.Summaries[e].Max(s => s.Date))
         })
         .ToList();
-
-    private async Task ShareProgress()
-    {
-        var st = Snap;
-        var stats = new
-        {
-            totalWorkouts = st.TotalWorkouts,
-            exerciseCount = st.ExerciseNames.Count,
-            totalVolume = st.TotalVolume,
-            totalSets = st.TotalSets,
-            totalReps = st.TotalRepsAllTime,
-            daysSinceStart = (DateTime.Now - st.FirstDate).Days,
-            sinceDate = st.FirstDate.ToString("MMM yyyy"),
-            longestStreak = st.LongestStreak,
-            longestBreak = st.LongestBreak,
-            favoriteExercise = st.FavoriteExercise,
-            mostImprovedExercise = st.MostImprovedExercise,
-            mostImprovedGain = st.MostImprovedGain,
-            heaviestLift = st.HeaviestLift,
-            heaviestExercise = st.HeaviestExercise,
-            avgWorkoutsPerWeek = st.AvgWorkoutsPerWeek,
-            busiestDay = st.MostActiveWeekday
-        };
-        _previewImageUrl = await JS.InvokeAsync<string>("shareInterop.generatePreview", stats);
-        _showSharePreview = true;
-    }
-
-    private async Task ConfirmShare()
-    {
-        await JS.InvokeVoidAsync("shareInterop.shareFromPreview");
-        _showSharePreview = false;
-    }
 }

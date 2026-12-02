@@ -1,0 +1,643 @@
+@* Insights: what to work on, worked out from your history (Services/InsightsEngine.cs). *@
+@inherits StateComponent
+@inject IJSRuntime JS
+
+@if (!_ready)
+{
+    <TabLoading Text="Loading insights" />
+}
+else
+{
+var ins = S.Insights;
+@if (ins.Empty)
+{
+    <div class="card empty-card">
+        <div class="ins-empty-icon"><Icon Name="bulb" Size="30" Stroke="2" /></div>
+        <div><strong>No insights yet</strong></div>
+        <div class="muted">Finish a few lifts and this tab starts telling you what to work on: muscles you've skipped, lifts that stalled, PRs within reach.</div>
+    </div>
+}
+else
+{
+    <div class="ins">
+        @* ── Hero: training score ── *@
+        <section class="card ins-hero" style="--i:0">
+            <div class="ins-hero-top">
+                <div class="ins-ring" role="img" aria-label="Training score @ins.Score out of 100">
+                    <svg viewBox="0 0 120 120" width="112" height="112">
+                        <circle class="ins-ring-bg" cx="60" cy="60" r="@R" />
+                        <circle class="ins-ring-fg" cx="60" cy="60" r="@R" style="stroke-dasharray:@Dash(ins.Score)" />
+                    </svg>
+                    <div class="ins-ring-text">
+                        <span class="ins-ring-num">@ins.Score</span>
+                        <span class="ins-ring-lbl">score</span>
+                    </div>
+                </div>
+                <div class="ins-hero-text">
+                    <div class="ins-eyebrow">@(ins.Away ? $"Up to {ins.WindowEnd:MMM d}" : "Last 4 weeks")</div>
+                    <h2 class="ins-headline">@ins.Headline</h2>
+                    <p class="ins-sub">@ins.Subline</p>
+                </div>
+            </div>
+            <div class="ins-parts">
+                @foreach (var p in ins.Parts)
+                {
+                    <div class="ins-part">
+                        <div class="ins-part-head"><span>@p.Name</span><span class="ins-part-val">@p.Value</span></div>
+                        <div class="ins-bar"><i style="width:@(p.Value)%"></i></div>
+                        <div class="ins-part-note">@p.Note</div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        @if (ins.Chips.Count > 0)
+        {
+            <div class="ins-chips" style="--i:1">
+                @foreach (var c in ins.Chips)
+                {
+                    <span class="ins-chip"><Icon Name="@c.Icon" Size="16" Stroke="2.3" />@c.Text</span>
+                }
+            </div>
+        }
+
+        @* ── Overall strength ── *@
+        @if (ins.Strength.Count >= 4)
+        {
+            var sc = StrengthChart(ins.Strength);
+            var total = ins.Strength[^1].Index / ins.Strength[0].Index - 1;
+            var back = ins.Strength[Math.Max(0, ins.Strength.Count - 14)].Index;
+            var recent = ins.Strength[^1].Index / back - 1;
+            <section class="ins-section" style="--i:2">
+                <SectionHead Title="Overall Strength" Sub="@($"Est. 1-rep max across {ins.StrengthLifts} lifts, week by week")" />
+                <div class="card ins-strength">
+                    <div class="ins-strength-head">
+                        <div>
+                            <div class="ins-strength-num @(total < 0 ? "down" : "up")">@SignedPct(total)</div>
+                            <div class="ins-strength-lbl">since @ins.Strength[0].Week.ToString("MMM yyyy")</div>
+                        </div>
+                        <div class="ins-strength-recent">
+                            <span class="@(recent < 0 ? "down" : "up")">@SignedPct(recent)</span>
+                            <span class="ins-strength-lbl">last 90 days</span>
+                        </div>
+                    </div>
+                    <svg class="ins-strength-chart" viewBox="0 0 @ChartW @ChartH" role="img" aria-label="Overall strength over time">
+                        <defs>
+                            <linearGradient id="ins-strength-fill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.32" />
+                                <stop offset="100%" stop-color="var(--accent)" stop-opacity="0" />
+                            </linearGradient>
+                        </defs>
+                        @foreach (var t in sc.Ticks)
+                        {
+                            <line class="ins-strength-grid" x1="@PlotL" x2="@ChartW" y1="@F(t.Y)" y2="@F(t.Y)" />
+                            @* Razor reserves <text>, so the SVG label goes in as markup *@
+                            @((MarkupString)$"<text class=\"ins-strength-tick\" x=\"0\" y=\"{F(t.Y + 3.5)}\">{t.Label}</text>")
+                        }
+                        <path d="@sc.Area" fill="url(#ins-strength-fill)" />
+                        <polyline class="ins-strength-line" points="@sc.Line" />
+                        <circle class="ins-strength-dot" cx="@F(sc.EndX)" cy="@F(sc.EndY)" r="4" />
+                    </svg>
+                    <div class="ins-strength-x">
+                        <span>@ins.Strength[0].Week.ToString("MMM yyyy")</span>
+                        <span>Now</span>
+                    </div>
+                </div>
+            </section>
+        }
+
+        @* ── Focus areas ── *@
+        <section class="ins-section" style="--i:2">
+            <SectionHead Title="Focus Areas" Sub="@(ins.Tips.Count == 0 ? "Nothing to flag" : $"{ins.Tips.Count} thing{(ins.Tips.Count == 1 ? "" : "s")} worth a look, most important first")" />
+            @if (ins.Tips.Count == 0)
+            {
+                <div class="card ins-allgood">
+                    <div class="ins-empty-icon"><Icon Name="check-circle" Size="30" Stroke="2" /></div>
+                    <div><strong>Nothing needs attention</strong></div>
+                    <div class="muted">Balanced, consistent and progressing. Keep it up.</div>
+                </div>
+            }
+            else
+            {
+                <div class="ins-tips">
+                    @foreach (var t in _allTips ? ins.Tips : ins.Tips.Take(5))
+                    {
+                        var ex = t.Exercise;
+                        <div class="ins-tip ins-tone-@t.Tone.ToString().ToLowerInvariant()">
+                            <div class="ins-tip-icon"><Icon Name="@t.Icon" Size="21" Stroke="2.2" /></div>
+                            <div class="ins-tip-main">
+                                <div class="ins-tip-tag">@t.Tag</div>
+                                <div class="ins-tip-title">@t.Title</div>
+                                <div class="ins-tip-body">@t.Body</div>
+                            </div>
+                            @if (ex != null)
+                            {
+                                <StatsButton Name="@ex" OnClick="() => _statsFor = ex" />
+                            }
+                        </div>
+                    }
+                </div>
+                @if (ins.Tips.Count > 5)
+                {
+                    <button class="ins-more" @onclick="() => _allTips = !_allTips">
+                        @(_allTips ? "Show less" : $"Show {ins.Tips.Count - 5} more")
+                        <Icon Name="@(_allTips ? "chevron-up" : "chevron-down")" Size="18" Stroke="2.4" />
+                    </button>
+                }
+            }
+        </section>
+
+        @* ── Muscle readiness ── *@
+        <section class="ins-section" style="--i:3">
+            <SectionHead Title="Muscle Readiness" Sub="Days since each group was trained" />
+            <div class="ins-ready-grid">
+                @foreach (var m in ins.Muscles)
+                {
+                    <div class="ins-ready ins-ready--@m.Status.ToString().ToLowerInvariant()">
+                        <div class="ins-ready-top">
+                            <span class="ins-ready-dot"></span>
+                            <span class="ins-ready-name">@m.Group</span>
+                        </div>
+                        <div class="ins-ready-when">@When(m.DaysSince)</div>
+                        <div class="ins-ready-status">@StatusLabel(m.Status)</div>
+                    </div>
+                }
+            </div>
+            <div class="ins-legend">
+                <span><i class="ins-ready--recovering"></i>0–1d</span>
+                <span><i class="ins-ready--ready"></i>2–4d</span>
+                <span><i class="ins-ready--due"></i>5–8d</span>
+                <span><i class="ins-ready--overdue"></i>9d+</span>
+            </div>
+        </section>
+
+        @* ── Balance ── *@
+        @{
+            var trainedGroups = ins.Muscles.Where(m => m.Sets30 > 0 || m.SetsPrev30 > 0).OrderByDescending(m => m.Sets30).ToList();
+            var maxSets = Math.Max(1, trainedGroups.Select(m => Math.Max(m.Sets30, m.SetsPrev30)).DefaultIfEmpty(1).Max());
+        }
+        @if (trainedGroups.Count > 0)
+        {
+            <section class="ins-section" style="--i:4">
+                <SectionHead Title="Balance" Sub="@(ins.Away ? "Sets per group, the last 30 days you trained" : "Sets per group, last 30 days vs the 30 before")" />
+                <div class="card ins-balance">
+                    @foreach (var m in trainedGroups)
+                    {
+                        var delta = m.Sets30 - m.SetsPrev30;
+                        <div class="ins-bal-row">
+                            <span class="ins-bal-name">@m.Group</span>
+                            <span class="ins-bal-track">
+                                <i class="ins-bal-fill" style="width:@Pct(m.Sets30, maxSets)%"></i>
+                                @if (m.SetsPrev30 > 0)
+                                {
+                                    <i class="ins-bal-prev" style="left:@Pct(m.SetsPrev30, maxSets)%" title="@m.SetsPrev30 sets the 30 days before"></i>
+                                }
+                            </span>
+                            <span class="ins-bal-val">
+                                @m.Sets30
+                                @if (delta != 0)
+                                {
+                                    <span class="ins-delta @(delta > 0 ? "up" : "down")">@(delta > 0 ? "+" : "−")@Math.Abs(delta)</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                    <div class="ins-bal-key"><span><i class="ins-key-fill"></i>Last 30 days</span><span><i class="ins-key-prev"></i>30 days before</span></div>
+
+                    @foreach (var sp in new[] { ins.PushPull, ins.UpperLower })
+                    {
+                        if (sp == null) continue;
+                        var total = Math.Max(1, sp.Left + sp.Right);
+                        var leftPct = Pct(sp.Left, total);
+                        <div class="ins-split">
+                            <div class="ins-split-labels">
+                                <span><strong>@sp.LeftName</strong> @leftPct%</span>
+                                <span>@(100 - leftPct)% <strong>@sp.RightName</strong></span>
+                            </div>
+                            <div class="ins-split-bar">
+                                <i class="ins-split-left" style="width:@leftPct%"></i>
+                                <i class="ins-split-mid"></i>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        @* ── Next PRs ── *@
+        @if (ins.PrTargets.Count > 0)
+        {
+            <section class="ins-section" style="--i:5">
+                <SectionHead Title="Close PRs" Sub="Lifts you're doing now, closest to beating first" />
+                <div class="ins-prs">
+                    @foreach (var p in ins.PrTargets)
+                    {
+                        var ex = p.Exercise;
+                        var pct = Math.Min(99, (int)Math.Floor(p.Closeness * 100));
+                        <div class="card ins-pr">
+                            <div class="ins-pr-head">
+                                <span class="ins-pr-name">@p.Exercise</span>
+                                <StatsButton Name="@ex" OnClick="() => _statsFor = ex" />
+                            </div>
+                            <div class="ins-pr-meta">
+                                Best <strong>@p.Best</strong>
+                                @if (p.LastPr is { } lp)
+                                {
+                                    <span> · PR @lp.ToString(lp.Year == DateTime.Today.Year ? "MMM d" : "MMM d, yyyy")</span>
+                                }
+                            </div>
+                            <div class="ins-meter-row">
+                                <div class="ins-meter"><i style="width:@pct%"></i></div>
+                                <span class="ins-meter-val">@pct%</span>
+                            </div>
+                            <div class="ins-pr-last">@p.LastLabel</div>
+                            <div class="ins-pr-targets">
+                                <span class="ins-pr-beat">Beat it</span>
+                                <span class="ins-target">@p.First</span>
+                                @if (p.Second != null)
+                                {
+                                    <span class="ins-or">or</span>
+                                    <span class="ins-target">@p.Second</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+        }
+
+        @* ── Movers ── *@
+        @if (ins.Rising.Count > 0 || ins.Slipping.Count > 0)
+        {
+            var movers = _slipping ? ins.Slipping : ins.Rising;
+            <section class="ins-section" style="--i:6">
+                <SectionHead Title="Movers" Sub="Biggest changes over the last 90 days (est. 1RM, or reps for bodyweight)" />
+                <div class="ins-seg" role="tablist">
+                    <button class="@(!_slipping ? "active" : "")" @onclick="() => _slipping = false"><Icon Name="trend-up" Size="16" Stroke="2.4" /> Rising <span>@ins.Rising.Count</span></button>
+                    <button class="@(_slipping ? "active" : "")" @onclick="() => _slipping = true"><Icon Name="trend-down" Size="16" Stroke="2.4" /> Slipping <span>@ins.Slipping.Count</span></button>
+                </div>
+                @if (movers.Count == 0)
+                {
+                    <div class="card ins-allgood"><div class="muted">@(_slipping ? "Nothing's slipping. Nice." : "Nothing's climbing yet. Keep at it.")</div></div>
+                }
+                else
+                {
+                    <div class="card list-card">
+                        @foreach (var m in movers)
+                        {
+                            var ex = m.Exercise;
+                            <div class="ins-mover">
+                                <div class="row-main">
+                                    <div class="ins-mover-name">@m.Exercise <StatsButton Name="@ex" OnClick="() => _statsFor = ex" /></div>
+                                    <div class="row-sub">@m.From → @m.To @m.Unit</div>
+                                </div>
+                                <svg class="ins-spark @(m.ChangePct < 0 ? "down" : "up")" viewBox="0 0 80 28" width="80" height="28" aria-hidden="true">
+                                    <polyline points="@Spark(m.Spark)" />
+                                </svg>
+                                <span class="ins-pct @(m.ChangePct < 0 ? "down" : "up")">@(m.ChangePct > 0 ? "+" : "−")@Math.Abs(Math.Round(m.ChangePct * 100))%</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        @* ── Rhythm ── *@
+        <section class="ins-section" style="--i:7">
+            <SectionHead Title="Rhythm" Sub="@(ins.Away ? "12 weeks up to your last lift" : "Lifts per week, last 12 weeks")" />
+            <div class="card ins-rhythm">
+                @{
+                    var maxWeek = Math.Max(1, ins.Weeks.Max(w => w.Lifts));
+                    var avgPct = Pct(ins.WeeklyAvg, maxWeek);
+                }
+                <div class="ins-weeks">
+                    @if (ins.WeeklyAvg > 0)
+                    {
+                        <div class="ins-avg-line" style="bottom:calc((100% - 14px) * @avgPct / 100)"><span>avg @ins.WeeklyAvg.ToString("0.#")</span></div>
+                    }
+                    @for (int wi = 0; wi < ins.Weeks.Count; wi++)
+                    {
+                        var w = ins.Weeks[wi];
+                        <div class="ins-week @(w.IsCurrent ? "current" : "")" title="Week of @w.Start.ToString("MMM d"): @w.Lifts lifts, @w.Sets sets">
+                            <span class="ins-week-n">@(w.Lifts > 0 ? w.Lifts : "")</span>
+                            <i style="height:calc((100% - 14px) * @Math.Max(w.Lifts > 0 ? 6 : 2, Pct(w.Lifts, maxWeek)) / 100);animation-delay:@(100 + wi * 35)ms"></i>
+                        </div>
+                    }
+                </div>
+                <div class="ins-week-labels">
+                    <span>@ins.Weeks[0].Start.ToString("MMM d")</span>
+                    <span>@(ins.Weeks[^1].IsCurrent ? "This week" : ins.Weeks[^1].Start.ToString("MMM d"))</span>
+                </div>
+
+                <div class="ins-rhythm-stats">
+                    <div><strong>@ins.WeekStreak</strong><span>week streak</span></div>
+                    <div><strong>@ins.BestWeekStreak</strong><span>best streak</span></div>
+                    <div><strong>@ins.BestWeek</strong><span>best week</span></div>
+                </div>
+
+                @if (ins.Weekdays.Sum() > 0)
+                {
+                    var maxDay = Math.Max(1, ins.Weekdays.Max());
+                    <div class="ins-sub-title">Favorite days <span class="muted">· last 6 months</span></div>
+                    <div class="ins-days">
+                        @for (int d = 0; d < 7; d++)
+                        {
+                            var n = ins.Weekdays[d];
+                            <div class="ins-day @(n == maxDay ? "top" : "")" title="@((DayOfWeek)d): @n lifts">
+                                <div class="ins-day-bar"><i style="height:@Math.Max(n > 0 ? 8 : 3, Pct(n, maxDay))%"></i></div>
+                                <span>@(((DayOfWeek)d).ToString()[..1])</span>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @{
+                    var todTotal = ins.TimesOfDay.Sum(t => t.Count);
+                }
+                @if (todTotal > 0)
+                {
+                    <div class="ins-sub-title">When you lift</div>
+                    <div class="ins-tod">
+                        @foreach (var t in ins.TimesOfDay)
+                        {
+                            var pct = Pct(t.Count, todTotal);
+                            <div class="ins-tod-item @(t.Count == ins.TimesOfDay.Max(x => x.Count) ? "top" : "")">
+                                <span class="ins-tod-icon"><Icon Name="@t.Icon" Size="20" Stroke="2.1" /></span>
+                                <span class="ins-tod-pct">@pct%</span>
+                                <span class="ins-tod-name">@t.Name</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        @* ── Rep ranges ── *@
+        @{
+            var repTotal = ins.RepStrength + ins.RepHypertrophy + ins.RepEndurance;
+        }
+        @if (repTotal > 0)
+        {
+            var sp = Pct(ins.RepStrength, repTotal);
+            var hp = Pct(ins.RepHypertrophy, repTotal);
+            var ep = Math.Max(0, 100 - sp - hp);
+            <section class="ins-section" style="--i:8">
+                <SectionHead Title="Rep Ranges" Sub="Weighted sets, last 60 days" />
+                <div class="card ins-reps">
+                    <div class="ins-reps-bar">
+                        @if (sp > 0) { <i class="z1" style="width:@sp%"></i> }
+                        @if (hp > 0) { <i class="z2" style="width:@hp%"></i> }
+                        @if (ep > 0) { <i class="z3" style="width:@ep%"></i> }
+                    </div>
+                    <div class="ins-reps-legend">
+                        <div><i class="z1"></i><strong>@sp%</strong><span>Strength · 1–5</span></div>
+                        <div><i class="z2"></i><strong>@hp%</strong><span>Muscle · 6–12</span></div>
+                        <div><i class="z3"></i><strong>@ep%</strong><span>Endurance · 13+</span></div>
+                    </div>
+                    <div class="ins-reps-note muted">A mix of all three builds the most strength and size. Most people do best with the bulk in 6–12 and some heavy work.</div>
+                </div>
+            </section>
+        }
+
+        @* ── Milestones ── *@
+        @if (ins.Upcoming.Count > 0 || ins.Earned.Count > 0)
+        {
+            <section class="ins-section" style="--i:9">
+                <SectionHead Title="Milestones" Sub="What's next, and what you've already unlocked" />
+                @if (ins.Upcoming.Count > 0)
+                {
+                    <div class="card ins-goals">
+                        @foreach (var m in ins.Upcoming)
+                        {
+                            var pct = (int)Math.Floor(Math.Clamp(m.Progress, 0, 1) * 100);
+                            <div class="ins-goal">
+                                <span class="ins-goal-icon"><Icon Name="@m.Icon" Size="18" Stroke="2.2" /></span>
+                                <div class="ins-goal-main">
+                                    <div class="ins-goal-head"><span class="ins-goal-title">@m.Title</span><span class="ins-goal-pct">@pct%</span></div>
+                                    <div class="ins-bar ins-bar--goal"><i style="width:@pct%"></i></div>
+                                    <div class="ins-goal-detail">@m.Detail</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                @if (ins.Earned.Count > 0)
+                {
+                    <div class="ins-sub-title ins-sub-title--flush">Unlocked</div>
+                    <div class="ins-badges">
+                        @foreach (var m in ins.Earned)
+                        {
+                            <span class="ins-badge"><Icon Name="@m.Icon" Size="15" Stroke="2.4" />@m.Title</span>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        @* ── All-time (moved from the top of Stats) ── *@
+        @{
+            var st = S.Stats;
+        }
+        <section class="ins-section" style="--i:10">
+            <div class="ins-section-head-row">
+                <SectionHead Title="All-Time" Sub="@($"Since {st.FirstDate:MMM d, yyyy}")" />
+                <button class="share-btn" @onclick="ShareProgress" title="Share your progress">
+                    <Icon Name="share" Size="18" /> Share
+                </button>
+            </div>
+            <div class="ins-alltime">
+                <div class="card ins-at"><div class="ins-at-val">@st.TotalWorkouts.ToString("N0")</div><div class="ins-at-lbl">Workouts</div></div>
+                <div class="card ins-at"><div class="ins-at-val">@Short(st.TotalVolume)</div><div class="ins-at-lbl">Lbs lifted</div></div>
+                <div class="card ins-at"><div class="ins-at-val">@st.TotalSets.ToString("N0")</div><div class="ins-at-lbl">Sets</div></div>
+                <div class="card ins-at"><div class="ins-at-val">@st.TotalRepsAllTime.ToString("N0")</div><div class="ins-at-lbl">Reps</div></div>
+                @if (st.HeaviestLift > 0)
+                {
+                    <div class="card ins-at"><div class="ins-at-val">@ExerciseInfo.Num(st.HeaviestLift) lbs</div><div class="ins-at-lbl">Heaviest lift</div><div class="ins-at-sub">@st.HeaviestExercise</div></div>
+                }
+                @if (st.MaxVolumeInSession > 0)
+                {
+                    <div class="card ins-at"><div class="ins-at-val">@Short(st.MaxVolumeInSession) lbs</div><div class="ins-at-lbl">Best day volume</div><div class="ins-at-sub">@st.MaxVolumeDate.ToString("MMM d, yyyy")</div></div>
+                }
+                <div class="card ins-at"><div class="ins-at-val">@st.LongestStreak days</div><div class="ins-at-lbl">Longest streak</div></div>
+                @if (!string.IsNullOrEmpty(st.MostImprovedExercise) && st.MostImprovedGain > 0)
+                {
+                    <div class="card ins-at"><div class="ins-at-val">+@st.MostImprovedGain.ToString("N0") lbs</div><div class="ins-at-lbl">Most improved</div><div class="ins-at-sub">@st.MostImprovedExercise</div></div>
+                }
+            </div>
+        </section>
+
+        @* ── Tip of the day ── *@
+        <section class="card ins-tipday" style="--i:10">
+            <div class="ins-tipday-label"><Icon Name="bulb" Size="16" Stroke="2.4" /> Tip of the day</div>
+            <div class="ins-tipday-title">@ins.TipOfDay.Title</div>
+            <div class="ins-tipday-body">@ins.TipOfDay.Body</div>
+        </section>
+    </div>
+}
+
+}
+
+@if (_statsFor != null)
+{
+    <ExerciseStatsModal Name="@_statsFor" OnClose="() => _statsFor = null" />
+}
+
+@if (_showSharePreview)
+{
+    <div class="overlay" @onclick="() => _showSharePreview = false">
+        <div class="share-preview-modal" @onclick:stopPropagation="true">
+            <div class="share-preview-header">
+                <span>Share Your Progress</span>
+                <button class="icon-btn" @onclick="() => _showSharePreview = false"><Icon Name="x" /></button>
+            </div>
+            <img src="@_previewImageUrl" class="share-preview-img" alt="Share preview" />
+            <div class="share-preview-actions">
+                <button class="btn-ghost" @onclick="() => _showSharePreview = false">Cancel</button>
+                <button class="btn-3d btn-small" @onclick="ConfirmShare"><Icon Name="share" Size="16" /> Share / Download</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private string? _statsFor;
+
+    // Spinner first, numbers on the next frame: working them out can take a few seconds on a phone
+    private bool _ready;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Task.Delay(50); // lets the browser paint the spinner before the work starts
+        _ready = true;
+        StateHasChanged();
+    }
+
+    // ── Share (the progress image, moved over from Stats) ──
+    private bool _showSharePreview;
+    private string _previewImageUrl = "";
+
+    private async Task ShareProgress()
+    {
+        var st = S.Stats;
+        var stats = new
+        {
+            totalWorkouts = st.TotalWorkouts,
+            exerciseCount = st.ExerciseNames.Count,
+            totalVolume = st.TotalVolume,
+            totalSets = st.TotalSets,
+            totalReps = st.TotalRepsAllTime,
+            daysSinceStart = (DateTime.Now - st.FirstDate).Days,
+            sinceDate = st.FirstDate.ToString("MMM yyyy"),
+            longestStreak = st.LongestStreak,
+            longestBreak = st.LongestBreak,
+            favoriteExercise = st.FavoriteExercise,
+            mostImprovedExercise = st.MostImprovedExercise,
+            mostImprovedGain = st.MostImprovedGain,
+            heaviestLift = st.HeaviestLift,
+            heaviestExercise = st.HeaviestExercise,
+            avgWorkoutsPerWeek = st.AvgWorkoutsPerWeek,
+            busiestDay = st.MostActiveWeekday
+        };
+        _previewImageUrl = await JS.InvokeAsync<string>("shareInterop.generatePreview", stats);
+        _showSharePreview = true;
+    }
+
+    private async Task ConfirmShare()
+    {
+        await JS.InvokeVoidAsync("shareInterop.shareFromPreview");
+        _showSharePreview = false;
+    }
+
+    // ── Overall strength chart ──
+    private const double ChartW = 320, ChartH = 140, Top = 8, Bottom = 132, PlotL = 42; // labels sit left of PlotL
+
+    private static string F(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    private static string SignedPct(double v)
+    {
+        var p = Math.Round(v * 100);
+        return p > 0 ? $"+{p}%" : p < 0 ? $"−{-p}%" : "0%";
+    }
+    private static string Short(double v) => v switch
+    {
+        >= 1_000_000 => $"{v / 1_000_000:0.##}M",
+        >= 10_000 => $"{v / 1000:0.#}K",
+        _ => v.ToString("N0")
+    };
+
+    private record Chart(string Line, string Area, double EndX, double EndY, List<(double Y, string Label)> Ticks);
+
+    private static Chart StrengthChart(List<StrengthPoint> pts)
+    {
+        // Change from the start, in %; gridlines at round steps
+        var vals = pts.Select(p => (p.Index / pts[0].Index - 1) * 100).ToList();
+        double lo = Math.Min(0, vals.Min()), hi = Math.Max(0, vals.Max());
+        var span = Math.Max(1, hi - lo);
+        var step = new[] { 1.0, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500 }.First(s => span / s <= 4);
+        lo = Math.Floor(lo / step) * step;
+        hi = Math.Max(lo + step, Math.Ceiling(hi / step) * step);
+        double X(int i) => PlotL + i * (ChartW - PlotL) / (vals.Count - 1);
+        double Y(double v) => Bottom - (v - lo) / (hi - lo) * (Bottom - Top);
+
+        var line = string.Join(" ", vals.Select((v, i) => $"{F(X(i))},{F(Y(v))}"));
+        var area = $"M{F(PlotL)},{F(Bottom)} L" + string.Join(" L", vals.Select((v, i) => $"{F(X(i))},{F(Y(v))}")) + $" L{F(ChartW)},{F(Bottom)} Z";
+        var ticks = new List<(double, string)>();
+        for (var t = lo; t <= hi + 0.001; t += step)
+            ticks.Add((Y(t), t > 0 ? $"+{t:0}%" : $"{t:0}%"));
+        return new Chart(line, area, X(vals.Count - 1), Y(vals[^1]), ticks);
+    }
+
+    private bool _allTips;
+    private bool _slipping;
+
+    private const double R = 52;
+    private static readonly double Circ = 2 * Math.PI * R;
+    private static string Dash(int score) =>
+        FormattableString.Invariant($"{Circ * Math.Clamp(score, 0, 100) / 100:0.##} {Circ:0.##}");
+
+    private static int Pct(double v, double max) => max <= 0 ? 0 : (int)Math.Round(Math.Clamp(v / max, 0, 1) * 100);
+
+    private static string When(int? days) => days switch
+    {
+        null => "Never",
+        0 => "Today",
+        1 => "Yesterday",
+        var d => $"{d} days ago"
+    };
+
+    private static string StatusLabel(Readiness r) => r switch
+    {
+        Readiness.Recovering => "Recovering",
+        Readiness.Ready => "Ready",
+        Readiness.Due => "Due",
+        Readiness.Overdue => "Overdue",
+        _ => "Not trained"
+    };
+
+    private static string Ago(DateTime d)
+    {
+        var days = (DateTime.Today - d.Date).Days;
+        return days switch
+        {
+            <= 0 => "today",
+            1 => "yesterday",
+            < 14 => $"{days} days ago",
+            < 60 => $"{days / 7} weeks ago",
+            _ => d.ToString(d.Year == DateTime.Today.Year ? "MMM d" : "MMM yyyy")
+        };
+    }
+
+    /// <summary>Sparkline points in an 80×28 box (2px padding so the stroke isn't clipped).</summary>
+    private static string Spark(double[] v)
+    {
+        if (v.Length < 2) return "";
+        double min = v.Min(), max = v.Max(), span = max - min;
+        var pts = v.Select((y, i) =>
+        {
+            double x = 2 + i * 76.0 / (v.Length - 1);
+            double yy = span <= 0 ? 14 : 26 - (y - min) / span * 24;
+            return FormattableString.Invariant($"{x:0.#},{yy:0.#}");
+        });
+        return string.Join(" ", pts);
+    }
+}

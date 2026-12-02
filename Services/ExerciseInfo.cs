@@ -129,11 +129,15 @@ public static class ExerciseInfo
     public static string MuscleGroup(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return "Other";
+        // Called for every set when stats and insights are built, and the answer only depends on the name
+        if (GroupCache.TryGetValue(name, out var cached)) return cached;
         var n = Normalize(name);
+        var result = "Other";
         foreach (var (key, group) in MuscleMap)
-            if (n.Contains(" " + key)) return group;
-        return "Other";
+            if (n.Contains(" " + key)) { result = group; break; }
+        return GroupCache[name] = result;
     }
+    private static readonly Dictionary<string, string> GroupCache = new();
 
     // ── Formatting ───────────────────────────────────────────────────────
 

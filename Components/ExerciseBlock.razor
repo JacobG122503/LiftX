@@ -1,6 +1,8 @@
 @inject AppState S
 @inject RestTimer Timer
 @inject Dialogs D
+@inject IJSRuntime JS
+@implements IDisposable
 
 @{
     var type = S.TypeOf(Exercise.Name);
@@ -13,7 +15,7 @@
     var target = Live && S.Data.Settings.ShowPrTargets ? PrTarget(type) : null;
 }
 
-<div class="ex-card">
+<div class="ex-card" @ref="_card">
     <div class="ex-head">
         <div class="ex-title">
             <ExAvatar Name="@Exercise.Name" />
@@ -72,7 +74,10 @@
             var pr = prSets.Contains(set);
             var just = _justDone.Contains(set);
             var leaving = !set.Done && _leavingPr.Contains(set);
-            <div class="set-grid set-row @gridClass @(set.Done ? "done" : "") @(pr ? "pr" : "") @(just ? "just-done" : "") @(leaving ? "pr-leaving" : "")" @key="set">
+            @* Swipe left to delete (wwwroot/js/liftx.js swipeRows): the row slides over a red Delete button *@
+            <div class="swipe" data-idx="@idx" @key="set">
+            <button class="swipe-del" tabindex="-1" aria-hidden="true"><span class="swipe-del-inner"><Icon Name="trash" Size="20" Stroke="2.3" /><span>Delete</span></span></button>
+            <div class="set-grid set-row @gridClass @(set.Done ? "done" : "") @(pr ? "pr" : "") @(just ? "just-done" : "") @(leaving ? "pr-leaving" : "")">
                 <button class="set-num" @onclick="() => SetMenu(idx)">@(idx + 1)</button>
 
                 @{ var fields = FieldsFor(type); }
@@ -114,6 +119,7 @@
                         }
                     </button>
                 }
+            </div>
             </div>
         }
 
@@ -227,9 +233,9 @@
         switch (type)
         {
             case ExerciseType.Weight when r.Est1RM > 0 && r.Weight > 0:
-                var next = Math.Floor(r.Weight / 5) * 5 + 5;
-                return ($"{ExerciseInfo.Num(r.Weight)} × {RepsToBeat(r.Est1RM, r.Weight)}",
-                        $"{ExerciseInfo.Num(next)} × {RepsToBeat(r.Est1RM, next)}");
+                var next = PrBar.NextStep(r.Weight);
+                return ($"{ExerciseInfo.Num(r.Weight)} × {PrBar.RepsToBeat(r.Est1RM, r.Weight)}",
+                        $"{ExerciseInfo.Num(next)} × {PrBar.RepsToBeat(r.Est1RM, next)}");
             case ExerciseType.Reps when r.Reps > 0:
                 return ($"{r.Reps + 1} reps", null);
             case ExerciseType.Duration when r.Seconds > 0:
@@ -238,10 +244,6 @@
                 return null;
         }
     }
-
-    /// <summary>Fewest reps at this weight whose estimated 1-rep max beats the best (matches the gold rule).</summary>
-    private static int RepsToBeat(double est, double weight) =>
-        Math.Max(1, (int)Math.Floor(30 * ((est + 0.05) / weight - 1)) + 1);
 
     private int NewAnimToken(SetEntry set) => _animToken[set] = ++_animSeq;
     private bool IsLatest(SetEntry set, int token) => _animToken.TryGetValue(set, out var t) && t == token;
@@ -355,6 +357,33 @@
         Exercise.Sets.Add(new SetEntry());
         await Changed();
     }
+
+    private ElementReference _card;
+    private DotNetObjectReference<ExerciseBlock>? _self;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { ((IJSInProcessRuntime)JS).InvokeVoid("liftx.swipeRows", _card, _self); } catch { }
+    }
+
+    /// <summary>A row was swiped away (it has already animated out).</summary>
+    [JSInvokable]
+    public async Task SwipeDelete(int idx)
+    {
+        if (Keypad.IsOpen) await Keypad.CloseAsync();
+        if (idx < 0 || idx >= Exercise.Sets.Count) return;
+        var set = Exercise.Sets[idx];
+        Exercise.Sets.RemoveAt(idx);
+        _justDone.Remove(set);
+        _leavingPr.Remove(set);
+        _animToken.Remove(set);
+        await Changed();
+        StateHasChanged();
+    }
+
+    public void Dispose() => _self?.Dispose();
 
     private async Task SetMenu(int idx)
     {

@@ -3,10 +3,13 @@
 A lifting tracker that runs as a web app on your phone. Your data lives in one JSON file that you own.
 
 - **Routines**: build them, start them, and they update from your lifts if you want
-- **Live lift**: sets, weight, reps, and time + miles/floors for cardio, with a rest timer (1:30 default, editable mid-lift)
+- **Live lift**: sets, weight, reps, and time + miles/floors for cardio, with a rest timer (1:30 default, editable mid-lift); swipe a set left to delete it
 - **Calendar**: every day you lifted; tap a day to view, edit, delete, or turn it into a routine
-- **Stats**: everything from LiftoffVisualizer (charts, trends, PRs, share image)
-- **Theme**: any main color + accent (default black + mediumseagreen)
+- **Stats**: a chart for every exercise, with muscle, range, metric and sort filters
+- **Insights**: a training score, an overall strength graph, what to work on next (overdue muscles, stalled lifts, weights you're ready to raise,
+  PRs within reach), muscle readiness and balance, close PRs, rising/slipping lifts,
+  weekly rhythm, rep ranges, milestones, and all-time totals (with the share image)
+- **Theme**: any main color + accent (default Graphite + mediumseagreen)
 
 ## Saving
 

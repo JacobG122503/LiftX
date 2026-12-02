@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 
 namespace LiftX.Services;
 
-public enum Tab { Lift, Exercises, Calendar, Stats, Settings }
+public enum Tab { Lift, Exercises, Calendar, Insights, Stats, Settings }
 
 /// <summary>
 /// Everything the app knows lives here. Data is mirrored to localStorage on every change
@@ -513,10 +513,28 @@ public class AppState
         ? st
         : _stats = StatsEngine.Build(Data.Workouts, TypeOf, Version);
 
+    // ── Insights ─────────────────────────────────────────────────────────
+
+    private InsightsSnapshot? _insights;
+
+    /// <summary>The Insights tab. Rebuilt when the data changes, or the next day (it counts days since things).</summary>
+    public InsightsSnapshot Insights
+    {
+        get
+        {
+            var today = DateTime.Today;
+            if (_insights is { } i && i.Version == Version && i.Today == today) return i;
+            return _insights = InsightsEngine.Build(Data.Workouts, TypeOf, Stats, Prs, today, Version);
+        }
+    }
+
     // ── Past PRs (gold days on the calendar) ───────────────────────────────
 
     /// <summary>Every finished set that was a PR when it was done, and the days they happened on.</summary>
-    public sealed record PrHistory(int Version, HashSet<SetEntry> Sets, HashSet<DateOnly> Days);
+    public sealed record PrHistory(int Version, HashSet<SetEntry> Sets, HashSet<DateOnly> Days, List<PrEvent> Events);
+
+    /// <summary>One PR set: when, which exercise, and the set itself (oldest first in <see cref="PrHistory.Events"/>).</summary>
+    public sealed record PrEvent(DateTime Date, string Exercise, SetEntry Set);
     private PrHistory? _prs;
 
     public PrHistory Prs => _prs is { } p && p.Version == Version ? p : _prs = BuildPrs();
@@ -530,6 +548,7 @@ public class AppState
     {
         var sets = new HashSet<SetEntry>(ReferenceEqualityComparer.Instance);
         var days = new HashSet<DateOnly>();
+        var events = new List<PrEvent>();
         // Best so far per exercise (running, so this stays fast on years of lifts)
         var best = new Dictionary<string, PrBar>(StringComparer.OrdinalIgnoreCase);
         foreach (var w in Data.Workouts.OrderBy(w => w.Date))
@@ -543,12 +562,12 @@ public class AppState
                     var bar = new PrBar(b.Est1RM, b.Weight, b.WeightReps, b.Reps, b.Seconds);
                     var type = TypeOf(g.Key);
                     foreach (var s in PrBar.InDoneOrder(mine))
-                        if (bar.Beat(s, type)) { sets.Add(s); days.Add(DateOnly.FromDateTime(w.Date)); }
+                        if (bar.Beat(s, type)) { sets.Add(s); days.Add(DateOnly.FromDateTime(w.Date)); events.Add(new PrEvent(w.Date, g.Key, s)); }
                 }
                 best[g.Key] = PrBar.Merge(b, PrBar.From(mine)!);
             }
         }
-        return new PrHistory(Version, sets, days);
+        return new PrHistory(Version, sets, days, events);
     }
 
     // ── Editing past lifts ───────────────────────────────────────────────
@@ -702,6 +721,12 @@ public class AppState
     public void ApplyTheme()
     {
         var s = Data.Settings;
+        // Old saves may still hold the removed Daily Rainbow main color ("rainbow-dark"/"rainbow-light")
+        if (s.Background.StartsWith("rainbow", StringComparison.OrdinalIgnoreCase))
+        {
+            s.Background = Defaults.Background;
+            s.Accent = Defaults.Accent;
+        }
         try
         {
             _js.InvokeVoid("liftx.applyTheme", s.Background, s.Accent);

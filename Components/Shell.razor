@@ -48,6 +48,7 @@ else
                 case Tab.Exercises: <ExercisesTab /> break;
                 case Tab.Calendar: <CalendarTab /> break;
                 case Tab.Stats: <StatsTab /> break;
+                case Tab.Insights: <InsightsTab /> break;
                 case Tab.Settings: <SettingsTab /> break;
             }
         </main>
@@ -74,6 +75,9 @@ else
             </button>
             <button class="nav-btn @(S.Tab == Tab.Calendar ? "active" : "")" @onclick="() => Go(Tab.Calendar)">
                 <Icon Name="calendar" /><span>Calendar</span>
+            </button>
+            <button class="nav-btn @(S.Tab == Tab.Insights ? "active" : "")" @onclick="() => Go(Tab.Insights)">
+                <Icon Name="bulb" /><span>Insights</span>
             </button>
             <button class="nav-btn @(S.Tab == Tab.Stats ? "active" : "")" @onclick="() => Go(Tab.Stats)">
                 <Icon Name="chart" /><span>Stats</span>
@@ -103,6 +107,7 @@ else
         Tab.Exercises => "Exercises",
         Tab.Calendar => "Calendar",
         Tab.Stats => "Stats",
+        Tab.Insights => "Insights",
         Tab.Settings => "Settings",
         _ => "LiftX"
     };

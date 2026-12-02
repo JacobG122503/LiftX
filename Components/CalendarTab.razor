@@ -1,6 +1,12 @@
 @inherits StateComponent
 @inject IJSRuntime JS
 
+@if (!_ready)
+{
+    <TabLoading Text="Loading calendar" />
+    return;
+}
+
 @{
     var today = DateOnly.FromDateTime(DateTime.Now);
     var byDay = S.Data.Workouts.GroupBy(w => DateOnly.FromDateTime(w.Date)).ToDictionary(g => g.Key, g => g.Count());
@@ -67,11 +73,21 @@
 @code {
     private DateOnly? _day;
 
+    // Spinner first, months on the next frame: drawing every month since you started takes a moment on a phone
+    private bool _ready, _scrolled;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Like Liftoff: open scrolled to the current month
         if (firstRender)
         {
+            await Task.Delay(50); // lets the browser paint the spinner before the work starts
+            _ready = true;
+            StateHasChanged();
+        }
+        else if (_ready && !_scrolled)
+        {
+            // Like Liftoff: open scrolled to the current month
+            _scrolled = true;
             try { await JS.InvokeVoidAsync("liftx.scrollToBottom"); } catch { }
         }
     }

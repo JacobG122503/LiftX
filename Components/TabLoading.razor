@@ -1,0 +1,10 @@
+@* Shown the moment a heavy tab opens, while it works out its numbers, so a tap never looks ignored.
+   The spinner is a CSS animation, so it keeps turning even while the app is busy. *@
+<div class="tab-loading" role="status">
+    <div class="boot-spinner"></div>
+    <span>@Text</span>
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "Loading";
+}

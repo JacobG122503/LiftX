@@ -1,0 +1,13 @@
+@* Title + muted one-liner above a section of the Insights tab. *@
+<div class="ins-section-head">
+    <h3 class="ins-section-title">@Title</h3>
+    @if (!string.IsNullOrEmpty(Sub))
+    {
+        <div class="ins-section-sub">@Sub</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Sub { get; set; }
+}

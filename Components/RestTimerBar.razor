@@ -1,20 +1,55 @@
-@* Docked to the bottom of the lift screen while resting. Controls live in the rest timer sheet (top bar timer icon). *@
+@* Docked to the bottom of the lift screen while resting. Controls live in the rest timer sheet (top bar timer icon).
+   When rest ends (or is stopped) it slides down off the screen. *@
 @inject RestTimer Timer
 @implements IDisposable
 
-@if (Timer.Running)
+@if (Timer.Running || _closing)
 {
-    <div class="rest-bar">
-        <div class="rest-bar-fill" style="width:@((Timer.Progress * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+    <div class="rest-bar @(_closing ? "rest-bar--closing" : "")">
+        <div class="rest-bar-fill" style="width:@(_closing ? "0" : (Timer.Progress * 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%"></div>
         <div class="rest-bar-content">
             <span class="rest-bar-label">Rest</span>
-            <span class="rest-bar-clock">@ExerciseInfo.FormatTime(Timer.Remaining)</span>
+            <span class="rest-bar-clock">@ExerciseInfo.FormatTime(_closing ? _lastRemaining : Timer.Remaining)</span>
         </div>
     </div>
 }
 
 @code {
-    protected override void OnInitialized() => Timer.Tick += OnTick;
-    private void OnTick() => InvokeAsync(StateHasChanged);
+    private bool _closing;
+    private bool _wasRunning;
+    private int _token;
+    private int _lastRemaining;
+
+    protected override void OnInitialized()
+    {
+        _wasRunning = Timer.Running;
+        Timer.Tick += OnTick;
+    }
+
+    private void OnTick()
+    {
+        if (Timer.Running)
+        {
+            _closing = false;
+            _lastRemaining = Timer.Remaining;
+        }
+        else if (_wasRunning)
+        {
+            _closing = true;
+            if (Timer.ShowingDone) _lastRemaining = 0;
+            _ = EndClose(++_token);
+        }
+        _wasRunning = Timer.Running;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EndClose(int token)
+    {
+        await Task.Delay(320);
+        if (token != _token || Timer.Running) return;
+        _closing = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
     public void Dispose() => Timer.Tick -= OnTick;
 }

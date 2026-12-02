@@ -98,7 +98,7 @@ window.chartInterop = {
                             },
                             labelTextColor: function (item) {
                                 const ds = item.chart.data.datasets[item.datasetIndex];
-                                if (ds.tooltipExtras) return getPrimary();
+                                if (ds.tooltipExtras) return cssVar('--accent-ink', getPrimary());
                                 return undefined;
                             }
                         }

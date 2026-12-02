@@ -76,6 +76,13 @@ public sealed class PrBar
         }
     }
 
+    /// <summary>Fewest reps at this weight whose estimated 1-rep max beats <paramref name="est"/> (matches the gold rule).</summary>
+    public static int RepsToBeat(double est, double weight) =>
+        Math.Max(1, (int)Math.Floor(30 * ((est + 0.05) / weight - 1)) + 1);
+
+    /// <summary>The next 5 lb step above a weight (what the "Beat PR" line suggests going up to).</summary>
+    public static double NextStep(double weight) => Math.Floor(weight / 5) * 5 + 5;
+
     /// <summary>Order sets were done in: the order they were checked, else top to bottom.</summary>
     public static IEnumerable<SetEntry> InDoneOrder(IEnumerable<SetEntry> sets) => sets.OrderBy(s => s.DoneOrder ?? int.MaxValue);
 }
