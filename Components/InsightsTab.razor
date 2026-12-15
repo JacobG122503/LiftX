@@ -228,12 +228,12 @@ else
         @if (ins.PrTargets.Count > 0)
         {
             <section class="ins-section" style="--i:5">
-                <SectionHead Title="Close PRs" Sub="Lifts you're doing now, closest to beating first" />
+                <SectionHead Title="Close PRs" Sub="PRs your recent sessions say you can beat soon, best odds first" />
                 <div class="ins-prs">
                     @foreach (var p in ins.PrTargets)
                     {
                         var ex = p.Exercise;
-                        var pct = Math.Min(99, (int)Math.Floor(p.Closeness * 100));
+                        var pct = Math.Clamp((int)Math.Round(p.Chance * 100), 1, 99);
                         <div class="card ins-pr">
                             <div class="ins-pr-head">
                                 <span class="ins-pr-name">@p.Exercise</span>
@@ -250,9 +250,20 @@ else
                                 <div class="ins-meter"><i style="width:@pct%"></i></div>
                                 <span class="ins-meter-val">@pct%</span>
                             </div>
-                            <div class="ins-pr-last">@p.LastLabel</div>
+                            <div class="ins-pr-odds">
+                                <span>chance next session</span>
+                                @if (p.Eta != null)
+                                {
+                                    <strong>@p.Eta</strong>
+                                }
+                            </div>
+                            @if (!string.IsNullOrEmpty(p.Why))
+                            {
+                                <div class="ins-pr-why"><Icon Name="target" Size="14" /><span>@p.Why</span></div>
+                            }
+                            <div class="ins-pr-last">Recent best sets: @p.Recent</div>
                             <div class="ins-pr-targets">
-                                <span class="ins-pr-beat">Beat it</span>
+                                <span class="ins-pr-beat">Try</span>
                                 <span class="ins-target">@p.First</span>
                                 @if (p.Second != null)
                                 {
@@ -373,27 +384,40 @@ else
         </section>
 
         @* ── Rep ranges ── *@
-        @{
-            var repTotal = ins.RepStrength + ins.RepHypertrophy + ins.RepEndurance;
-        }
-        @if (repTotal > 0)
+        @if (ins.RepZonesByDays.TryGetValue(0, out var repAll) && repAll.Strength + repAll.Hypertrophy + repAll.Endurance > 0)
         {
-            var sp = Pct(ins.RepStrength, repTotal);
-            var hp = Pct(ins.RepHypertrophy, repTotal);
-            var ep = Math.Max(0, 100 - sp - hp);
+            var z = ins.RepZonesByDays.TryGetValue(_repDays, out var zz) ? zz : repAll;
+            var repTotal = z.Strength + z.Hypertrophy + z.Endurance;
+            var sp = Pct(z.Strength, repTotal);
+            var hp = Pct(z.Hypertrophy, repTotal);
+            var ep = repTotal == 0 ? 0 : Math.Max(0, 100 - sp - hp);
             <section class="ins-section" style="--i:8">
-                <SectionHead Title="Rep Ranges" Sub="Weighted sets, last 60 days" />
+                <SectionHead Title="Rep Ranges" Sub="@($"Weighted sets, {RangeText(_repDays)}{(repTotal > 0 ? $" · {repTotal:N0} sets" : "")}")" />
+                <div class="time-range-btns global-time-range ins-reps-range">
+                    @foreach (var days in InsightsSnapshot.RepWindows)
+                    {
+                        var d = days;
+                        <button class="time-btn @(d == _repDays ? "active" : "")" @onclick="() => _repDays = d">@RangeLabel(d)</button>
+                    }
+                </div>
                 <div class="card ins-reps">
-                    <div class="ins-reps-bar">
-                        @if (sp > 0) { <i class="z1" style="width:@sp%"></i> }
-                        @if (hp > 0) { <i class="z2" style="width:@hp%"></i> }
-                        @if (ep > 0) { <i class="z3" style="width:@ep%"></i> }
-                    </div>
-                    <div class="ins-reps-legend">
-                        <div><i class="z1"></i><strong>@sp%</strong><span>Strength · 1–5</span></div>
-                        <div><i class="z2"></i><strong>@hp%</strong><span>Muscle · 6–12</span></div>
-                        <div><i class="z3"></i><strong>@ep%</strong><span>Endurance · 13+</span></div>
-                    </div>
+                    @if (repTotal == 0)
+                    {
+                        <div class="ins-reps-empty muted">No weighted sets in this period. Try a longer range.</div>
+                    }
+                    else
+                    {
+                        <div class="ins-reps-bar" @key="_repDays">
+                            @if (sp > 0) { <i class="z1" style="width:@sp%"></i> }
+                            @if (hp > 0) { <i class="z2" style="width:@hp%"></i> }
+                            @if (ep > 0) { <i class="z3" style="width:@ep%"></i> }
+                        </div>
+                        <div class="ins-reps-legend">
+                            <div><i class="z1"></i><strong>@sp%</strong><span>Strength · 1–5</span></div>
+                            <div><i class="z2"></i><strong>@hp%</strong><span>Muscle · 6–12</span></div>
+                            <div><i class="z3"></i><strong>@ep%</strong><span>Endurance · 13+</span></div>
+                        </div>
+                    }
                     <div class="ins-reps-note muted">A mix of all three builds the most strength and size. Most people do best with the bulk in 6–12 and some heavy work.</div>
                 </div>
             </section>
@@ -501,6 +525,10 @@ else
 
 @code {
     private string? _statsFor;
+    private int _repDays = 60;
+
+    private static string RangeLabel(int days) => days switch { 0 => "All", 365 => "1Y", _ => $"{days}D" };
+    private static string RangeText(int days) => days switch { 0 => "all time", 365 => "last year", _ => $"last {days} days" };
 
     // Spinner first, numbers on the next frame: working them out can take a few seconds on a phone
     private bool _ready;

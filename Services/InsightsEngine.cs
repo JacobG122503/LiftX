@@ -20,9 +20,6 @@ public sealed record WeekBar(DateTime Start, int Lifts, int Sets, bool IsCurrent
 /// <summary>A lift that's moving: e1RM (or best reps for bodyweight) over the last 90 days.</summary>
 public sealed record Mover(string Exercise, ExerciseType Type, double ChangePct, string From, string To, string Unit, double[] Spark);
 
-/// <summary>What it takes to beat a PR on an exercise you're doing now.</summary>
-public sealed record PrTarget(string Exercise, ExerciseType Type, string Best, double Closeness, string First, string? Second, DateTime? LastPr, string LastLabel);
-
 /// <summary>One week of the overall strength line (100 = where you started).</summary>
 public sealed record StrengthPoint(DateTime Week, double Index);
 
@@ -73,6 +70,9 @@ public sealed class InsightsSnapshot
     public int RepStrength { get; set; }
     public int RepHypertrophy { get; set; }
     public int RepEndurance { get; set; }
+    /// <summary>Rep-range set counts by window (days back from <see cref="WindowEnd"/>; 0 = all time).</summary>
+    public Dictionary<int, (int Strength, int Hypertrophy, int Endurance)> RepZonesByDays { get; } = new();
+    public static readonly int[] RepWindows = { 7, 30, 60, 90, 365, 0 };
 
     public List<Milestone> Upcoming { get; } = new();
     public List<Milestone> Earned { get; } = new();
@@ -144,7 +144,7 @@ public static class InsightsEngine
         var weekly = Rhythm(ins, workouts, stats, today, end, tips);
         Lifts(ins, stats, prs, end, workouts, tips);
         Strength(ins, stats, end);
-        RepZones(ins, stats, Last60, tips);
+        RepZones(ins, stats, Last60, end, tips);
         Variety(stats, Last60, tips);
         Volume(ins, stats, Recent, Prev, workouts, tips);
         PrNews(ins, prs, today, tips);
@@ -267,7 +267,8 @@ public static class InsightsEngine
             .ToDictionary(g => g.Key, g => g.Max(e => e.Date), StringComparer.OrdinalIgnoreCase);
 
         var setsByDay = stats.Records.ToLookup(r => (r.Exercise, r.Date.Date));
-        var targets = new List<(int Sessions, PrTarget T)>();
+        // The odds of beating each PR soon (trend + day-to-day bounce): drives Close PRs and the "PR in reach" tip
+        var odds = PrOdds.Find(stats, lastPr, end);
         int closeCount = 0, readyCount = 0, plateauCount = 0, slipCount = 0, droppedCount = 0;
 
         // Most-done first, so the limits keep the lifts you care about
@@ -291,24 +292,12 @@ public static class InsightsEngine
 
                 if (current && best > 0)
                 {
-                    double ratio = lastS.MaxEstimated1RM / best;
-                    var next = PrBar.NextStep(bestS.BestSet1RMWeight);
-                    var first = bestS.BestSet1RMWeight > 0 ? $"{ExerciseInfo.Num(bestS.BestSet1RMWeight)} × {PrBar.RepsToBeat(best, bestS.BestSet1RMWeight)}" : "";
-                    // The 5 lb step only makes sense when it still leaves a real set (on light dumbbells it's a huge jump)
-                    var nextReps = PrBar.RepsToBeat(best, next);
-                    string? second = nextReps is >= 3 and <= 20 ? $"{ExerciseInfo.Num(next)} × {nextReps}" : null;
-                    // Only PRs still to beat: if the last session set (or tied) the best, there's nothing close about it
-                    if (sessions60 >= 2 && bestS.BestSet1RMWeight > 0 && sinceCount > 0 && ratio < 1)
-                        targets.Add((sessions60, new PrTarget(name, type, $"{ExerciseInfo.Num(bestS.BestSet1RMWeight)} × {bestS.BestSet1RMReps}",
-                            Math.Min(1, ratio), first, second, lastPr.TryGetValue(name, out var lp) ? lp : null,
-                            $"Last time {ExerciseInfo.Num(lastS.BestSet1RMWeight)} × {lastS.BestSet1RMReps}")));
-
-                    // 1. Close to a PR (and didn't just set one)
-                    if (sinceCount > 0 && ratio >= 0.95 && closeCount < 2)
+                    // 1. A PR you've got a real shot at (see PrOdds for the math)
+                    if (odds.TryGetValue(name, out var od) && od.Chance >= 0.45 && closeCount < 2)
                     {
                         closeCount++;
-                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {Math.Max(1, Math.Round((1 - ratio) * 100))}% off your best",
-                            $"Your last session got within striking distance of {ExerciseInfo.Num(bestS.BestSet1RMWeight)} × {bestS.BestSet1RMReps}. Beat it with {first}{(second != null ? $" or {second}" : "")}.", 66, name));
+                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {ChanceText(od.Chance)} shot at a PR",
+                            $"{od.Why}. Beat {od.Best} with {od.First}{(od.Second != null ? $" or {od.Second}" : "")}.", 66, name));
                         continue;
                     }
 
@@ -352,10 +341,6 @@ public static class InsightsEngine
             }
             else if (type == ExerciseType.Reps && current && ses.Count >= 3)
             {
-                int bestReps = ses.Max(s => s.MaxReps);
-                if (sessions60 >= 2 && bestReps > 0 && lastS.MaxReps < bestReps)
-                    targets.Add((sessions60, new PrTarget(name, type, $"{bestReps} reps", Math.Min(1, lastS.MaxReps / (double)bestReps),
-                        $"{bestReps + 1} reps", null, lastPr.TryGetValue(name, out var lp) ? lp : null, $"Last time {lastS.MaxReps} reps")));
                 if (lastS.MaxReps >= 20 && readyCount < 3)
                 {
                     readyCount++;
@@ -375,8 +360,8 @@ public static class InsightsEngine
             }
         }
 
-        // Closest to beating first
-        ins.PrTargets.AddRange(targets.OrderByDescending(t => t.T.Closeness).ThenByDescending(t => t.Sessions).Take(6).Select(t => t.T));
+        // Best odds first
+        ins.PrTargets.AddRange(PrOdds.Shortlist(odds, 5));
 
         // Movers: the last 90 days of each lift, compared to where it started
         var movers = new List<Mover>();
@@ -541,11 +526,26 @@ public static class InsightsEngine
         return usual;
     }
 
+    private static string ChanceText(double c) => c >= 0.75 ? "great" : c >= 0.6 ? "good" : "real";
+
     // ── Rep ranges, variety, volume ──────────────────────────────────────
 
-    private static void RepZones(InsightsSnapshot ins, StatsSnapshot stats, Func<DateTime, bool> last60, List<Insight> tips)
+    private static void RepZones(InsightsSnapshot ins, StatsSnapshot stats, Func<DateTime, bool> last60, DateTime end, List<Insight> tips)
     {
-        var sets = stats.Records.Where(r => r.Type == ExerciseType.Weight && r.Reps > 0 && last60(r.Date)).ToList();
+        var weighted = stats.Records.Where(r => r.Type == ExerciseType.Weight && r.Reps > 0 && r.Date.Date <= end).ToList();
+        foreach (var days in InsightsSnapshot.RepWindows)
+        {
+            var from = days == 0 ? DateTime.MinValue : end.AddDays(-(days - 1));
+            int s1 = 0, s2 = 0, s3 = 0;
+            foreach (var r in weighted)
+            {
+                if (r.Date.Date < from) continue;
+                if (r.Reps <= 5) s1++; else if (r.Reps <= 12) s2++; else s3++;
+            }
+            ins.RepZonesByDays[days] = (s1, s2, s3);
+        }
+
+        var sets = weighted.Where(r => last60(r.Date)).ToList();
         ins.RepStrength = sets.Count(r => r.Reps <= 5);
         ins.RepHypertrophy = sets.Count(r => r.Reps is >= 6 and <= 12);
         ins.RepEndurance = sets.Count(r => r.Reps >= 13);

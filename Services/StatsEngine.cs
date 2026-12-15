@@ -24,6 +24,14 @@ public class ExerciseSummary
     public int TotalSeconds { get; set; }
     public int MaxSeconds { get; set; }
     public double TotalDistance { get; set; }
+
+    /// <summary>Every set of this exercise that day, in the order they were done.</summary>
+    public List<FlatSet> Sets { get; } = new();
+    /// <summary>Working sets: weighted sets at 80%+ of the day's heaviest weight (warm-ups left out).</summary>
+    public int WorkingSets { get; set; }
+    /// <summary>Average est. 1RM across the working sets: the whole session, not just its best set.</summary>
+    public double WorkingE1RM { get; set; }
+    public double WorkingVolume { get; set; }
 }
 
 public class StatsSnapshot
@@ -176,11 +184,37 @@ public static class StatsEngine
             d.TotalSeconds += r.Seconds;
             d.MaxSeconds = Math.Max(d.MaxSeconds, r.Seconds);
             d.TotalDistance += r.Distance;
+            d.Sets.Add(r);
         }
         var list = byDay.Values.ToList();
-        foreach (var d in list) d.AvgWeight = weightSum[d.Date] / d.TotalSets;
+        foreach (var d in list)
+        {
+            d.AvgWeight = weightSum[d.Date] / d.TotalSets;
+            WorkingSets(d);
+        }
         list.Sort((x, y) => x.Date.CompareTo(y.Date));
         return list;
+    }
+
+    /// <summary>Share of the day's top weight a set needs to count as a working set (below it is a warm-up).</summary>
+    public const double WorkingShare = 0.8;
+
+    public static bool IsWorkingSet(FlatSet s, double topWeight) =>
+        s.Weight > 0 && s.Reps > 0 && s.Weight >= topWeight * WorkingShare;
+
+    private static void WorkingSets(ExerciseSummary d)
+    {
+        int n = 0; double e1Sum = 0, vol = 0;
+        foreach (var s in d.Sets)
+        {
+            if (!IsWorkingSet(s, d.MaxWeight)) continue;
+            n++;
+            e1Sum += ExerciseInfo.Est1RM(s.Weight, s.Reps);
+            vol += s.Weight * s.Reps;
+        }
+        d.WorkingSets = n;
+        d.WorkingE1RM = n == 0 ? 0 : e1Sum / n;
+        d.WorkingVolume = vol;
     }
 
     // ── Metrics ──────────────────────────────────────────────────────────
@@ -189,7 +223,8 @@ public static class StatsEngine
 
     public static string EffectiveMetric(ExerciseType t, string metric, List<ExerciseSummary> data)
     {
-        bool totals = metric is "volume" or "reps";
+        // "progress" = the whole session; for non-weight lifts that's the session's total reps / time / distance
+        bool totals = metric is "volume" or "reps" or "progress";
         return t switch
         {
             ExerciseType.Weight => metric,
@@ -207,6 +242,7 @@ public static class StatsEngine
         "reps" => data.Select(d => (double)d.TotalReps).ToArray(),
         "maxreps" => data.Select(d => (double)d.MaxReps).ToArray(),
         "est1rm" => data.Select(d => Math.Round(d.MaxEstimated1RM, 1)).ToArray(),
+        "progress" => data.Select(d => Math.Round(d.WorkingE1RM, 1)).ToArray(),
         "assist" => data.Select(d => -d.MinWeight).ToArray(),
         "time" => data.Select(d => Math.Round(d.TotalSeconds / 60.0, 1)).ToArray(),
         "maxtime" => data.Select(d => (double)d.MaxSeconds).ToArray(),
@@ -220,6 +256,7 @@ public static class StatsEngine
         "reps" => "Total Reps",
         "maxreps" => "Best Set (reps)",
         "est1rm" => "Est. 1RM (lbs)",
+        "progress" => "Working sets, avg est. 1RM (lbs)",
         "assist" => "Assistance (−lbs, higher = less help)",
         "time" => "Time (min)",
         "maxtime" => "Best Hold (sec)",
