@@ -296,8 +296,8 @@ public static class InsightsEngine
                     if (odds.TryGetValue(name, out var od) && od.Chance >= 0.45 && closeCount < 2)
                     {
                         closeCount++;
-                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {ChanceText(od.Chance)} shot at a PR",
-                            $"{od.Why}. Beat {od.Best} with {od.First}{(od.Second != null ? $" or {od.Second}" : "")}.", 66, name));
+                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {Math.Round(od.Chance * 100)}% chance at a PR",
+                            $"Best {od.Best}. {od.First}{(od.Second != null ? $" or {od.Second}" : "")} beats it.", 66, name));
                         continue;
                     }
 
@@ -525,8 +525,6 @@ public static class InsightsEngine
         }
         return usual;
     }
-
-    private static string ChanceText(double c) => c >= 0.75 ? "great" : c >= 0.6 ? "good" : "real";
 
     // ── Rep ranges, variety, volume ──────────────────────────────────────
 

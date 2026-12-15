@@ -128,7 +128,6 @@ else
                             <div class="ins-tip-main">
                                 <div class="ins-tip-tag">@t.Tag</div>
                                 <div class="ins-tip-title">@t.Title</div>
-                                <div class="ins-tip-body">@t.Body</div>
                             </div>
                             @if (ex != null)
                             {
@@ -228,7 +227,7 @@ else
         @if (ins.PrTargets.Count > 0)
         {
             <section class="ins-section" style="--i:5">
-                <SectionHead Title="Close PRs" Sub="PRs your recent sessions say you can beat soon, best odds first" />
+                <SectionHead Title="Close PRs" Sub="Chance of beating each PR next session" />
                 <div class="ins-prs">
                     @foreach (var p in ins.PrTargets)
                     {
@@ -250,20 +249,8 @@ else
                                 <div class="ins-meter"><i style="width:@pct%"></i></div>
                                 <span class="ins-meter-val">@pct%</span>
                             </div>
-                            <div class="ins-pr-odds">
-                                <span>chance next session</span>
-                                @if (p.Eta != null)
-                                {
-                                    <strong>@p.Eta</strong>
-                                }
-                            </div>
-                            @if (!string.IsNullOrEmpty(p.Why))
-                            {
-                                <div class="ins-pr-why"><Icon Name="target" Size="14" /><span>@p.Why</span></div>
-                            }
-                            <div class="ins-pr-last">Recent best sets: @p.Recent</div>
+                            <div class="ins-pr-last">Recent @p.Recent</div>
                             <div class="ins-pr-targets">
-                                <span class="ins-pr-beat">Try</span>
                                 <span class="ins-target">@p.First</span>
                                 @if (p.Second != null)
                                 {
@@ -407,10 +394,10 @@ else
                     }
                     else
                     {
-                        <div class="ins-reps-bar" @key="_repDays">
-                            @if (sp > 0) { <i class="z1" style="width:@sp%"></i> }
-                            @if (hp > 0) { <i class="z2" style="width:@hp%"></i> }
-                            @if (ep > 0) { <i class="z3" style="width:@ep%"></i> }
+                        <div class="ins-reps-bar">
+                            @if (sp > 0) { <i @key="1" class="z1" style="width:@BarWidth(sp, sp, hp, ep)"></i> }
+                            @if (hp > 0) { <i @key="2" class="z2" style="width:@BarWidth(hp, sp, hp, ep)"></i> }
+                            @if (ep > 0) { <i @key="3" class="z3" style="width:@BarWidth(ep, sp, hp, ep)"></i> }
                         </div>
                         <div class="ins-reps-legend">
                             <div><i class="z1"></i><strong>@sp%</strong><span>Strength · 1–5</span></div>
@@ -528,6 +515,12 @@ else
     private int _repDays = 60;
 
     private static string RangeLabel(int days) => days switch { 0 => "All", 365 => "1Y", _ => $"{days}D" };
+    /// <summary>Segment width that leaves room for the 3px gaps, so the segments always fill the bar exactly.</summary>
+    private static string BarWidth(int pct, params int[] all)
+    {
+        int gaps = all.Count(v => v > 0) - 1;
+        return FormattableString.Invariant($"calc({pct}% - {gaps * 3 * pct / 100.0:0.##}px)");
+    }
     private static string RangeText(int days) => days switch { 0 => "all time", 365 => "last year", _ => $"last {days} days" };
 
     // Spinner first, numbers on the next frame: working them out can take a few seconds on a phone

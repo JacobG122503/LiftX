@@ -69,7 +69,6 @@
                 @TrendIcon(trend, true)
                 <button class="icon-btn" @onclick="CloseFullscreen" title="Close"><Icon Name="x" /></button>
             </div>
-            <div class="fs-body">
             <div class="fs-controls">
                 <div class="time-range-btns">
                     @foreach (var range in TimeRanges)
@@ -96,11 +95,6 @@
             {
                 <div class="fs-stats">@CardStats()</div>
             }
-            @if (_progress != null)
-            {
-                @ProgressSection(_progress)
-            }
-            </div>
         </div>
     </div>
 }
@@ -117,8 +111,6 @@
 
     private string _canvasId = "";
     private string _fullscreenCanvasId = "";
-    private string _progressCanvasId = "";
-    private ExerciseProgress? _progress;
     private int _selectedDays;
     private string _selectedMetric = "est1rm";
     private List<ExerciseSummary> _filteredData = new();
@@ -142,7 +134,6 @@
     {
         _canvasId = $"chart-{Guid.NewGuid():N}";
         _fullscreenCanvasId = $"chart-fs-{Guid.NewGuid():N}";
-        _progressCanvasId = $"chart-pg-{Guid.NewGuid():N}";
         _fullscreen = ModalOnly;
     }
 
@@ -172,7 +163,6 @@
             {
                 _renderedKey = (AllData, _selectedMetric, _selectedDays);
                 await RenderChartOnCanvas(_fullscreenCanvasId);
-                await RenderProgressChart();
                 _chartRendered = true;
             }
             return;
@@ -192,7 +182,6 @@
             var cutoff = DateTime.Now.AddDays(-_selectedDays);
             _filteredData = AllData.Where(d => d.Date >= cutoff).ToList();
         }
-        _progress = _fullscreen ? ProgressEngine.Analyze(_filteredData, Type) : null;
     }
 
     private async Task SetTimeRange(int days)
@@ -211,10 +200,7 @@
     private async Task SetTimeRangeFullscreen(int days)
     {
         await SetTimeRange(days);
-        StateHasChanged();
-        await Task.Delay(30); // let the Progress canvas appear if this range just got data
         await RenderChartOnCanvas(_fullscreenCanvasId);
-        await RenderProgressChart();
     }
 
     private async Task SetMetricFullscreen(string metric)
@@ -237,19 +223,15 @@
     private async Task OpenFullscreen()
     {
         _fullscreen = true;
-        FilterData();
         StateHasChanged();
         await Task.Delay(50);
         await RenderChartOnCanvas(_fullscreenCanvasId);
-        await RenderProgressChart();
     }
 
     private async Task CloseFullscreen()
     {
         _fullscreen = false;
-        _progress = null;
         try { await JS.InvokeVoidAsync("chartInterop.destroyChart", _fullscreenCanvasId); } catch { }
-        try { await JS.InvokeVoidAsync("chartInterop.destroyChart", _progressCanvasId); } catch { }
         if (ModalOnly) await OnClose.InvokeAsync();
     }
 
@@ -265,7 +247,7 @@
         {
             "est1rm" => _filteredData.Select(d => d.BestSet1RMWeight > 0 ? $"{d.BestSet1RMWeight:N0} lbs × {d.BestSet1RMReps} reps" : "").ToArray(),
             "assist" => _filteredData.Select(d => $"{ExerciseInfo.Num(d.MinWeight)} lbs of help").ToArray(),
-            "progress" => _filteredData.Select(d => ProgressEngine.SetsText(d, Type)).ToArray(),
+            "progress" => _filteredData.Select(d => $"This session {d.SessionStrength:N0} lbs: {StatsEngine.SetsText(d)}").ToArray(),
             _ => null
         };
 
@@ -294,118 +276,6 @@
         var config = new { type = "line", labels, datasets, beginAtZero = false };
         try { await JS.InvokeVoidAsync("chartInterop.createChart", canvasId, config); } catch { }
     }
-
-    /// <summary>Session score (every working set) with its trend; weighted lifts also show the best set faintly for contrast.</summary>
-    private async Task RenderProgressChart()
-    {
-        var p = _progress;
-        if (p == null || p.Sessions.Count == 0) return;
-        var labels = p.Sessions.Select(x => x.Date.ToString("yyyy-MM-dd")).ToArray();
-        var data = p.Sessions.Select(x => Math.Round(x.Score, 1)).ToArray();
-        var datasets = new List<object>
-        {
-            new { label = Type == ExerciseType.Weight ? "All working sets" : StatsEngine.MetricLabel(p.Metric, Type), data, fill = true, tension = 0.3 },
-            new
-            {
-                label = "", data, tooltipExtras = p.Sessions.Select(x => x.Sets).ToArray(), borderColor = "transparent", backgroundColor = "transparent",
-                borderWidth = 0, pointRadius = 0, pointHoverRadius = 0, fill = false, tension = 0.3
-            }
-        };
-        if (Type == ExerciseType.Weight)
-        {
-            datasets.Add(new
-            {
-                label = "Best set", data = _filteredData.Select(d => Math.Round(d.MaxEstimated1RM, 1)).ToArray(),
-                borderColor = "rgba(160,160,160,0.75)", backgroundColor = "transparent", pointBackgroundColor = "rgba(160,160,160,0.75)",
-                borderDash = new[] { 2, 3 }, borderWidth = 1.5, pointRadius = 2, fill = false, tension = 0.3
-            });
-        }
-        if (p.Trend.Length >= 2)
-        {
-            datasets.Add(new
-            {
-                label = "Trend", data = p.Trend, borderColor = "rgba(150,150,150,0.6)",
-                backgroundColor = "transparent", pointBackgroundColor = "transparent", pointBorderColor = "transparent",
-                fill = false, tension = 0.0, borderDash = new[] { 6, 4 }, pointRadius = 0, pointHoverRadius = 0
-            });
-        }
-        var config = new { type = "line", labels, datasets, beginAtZero = false };
-        try { await JS.InvokeVoidAsync("chartInterop.createChart", _progressCanvasId, config); } catch { }
-    }
-
-    private RenderFragment ProgressSection(ExerciseProgress p) => __builder =>
-    {
-        var what = Type switch
-        {
-            ExerciseType.Weight => "Every working set each session (avg est. 1RM), not just your best set",
-            ExerciseType.Duration => "Total time held each session",
-            ExerciseType.Cardio or ExerciseType.Stairs => p.Metric == "distance" ? "Total distance each session" : "Total time each session",
-            _ => "Total reps across every set each session"
-        };
-        var dirClass = p.Direction == "up" ? "prog-verdict--up" : p.Direction == "down" ? "prog-verdict--down" : "";
-        <div class="prog">
-            <div class="prog-head">
-                <div class="prog-title">Progress</div>
-                <span class="prog-verdict @dirClass">@TrendIcon(p.Direction == "flat" ? "neutral" : p.Direction, false) @p.Verdict</span>
-            </div>
-            <div class="prog-sub">@what</div>
-            <div class="prog-summary">@p.Summary</div>
-            <div class="prog-chart"><canvas id="@_progressCanvasId"></canvas></div>
-            @if (p.Sessions.Count >= 2)
-            {
-                <div class="prog-grid">
-                    <div class="prog-tile">
-                        <div class="prog-tile-val @(p.Change > 0.0005 ? "pos" : p.Change < -0.0005 ? "neg" : "")">@ProgressEngine.Signed(p.Change * 100, 1)%</div>
-                        <div class="prog-tile-label">Change in range</div>
-                    </div>
-                    <div class="prog-tile">
-                        <div class="prog-tile-val">@ProgressEngine.Signed(p.PerMonth, 1) <small>@p.Unit</small></div>
-                        <div class="prog-tile-label">Per month</div>
-                    </div>
-                    @if (Type == ExerciseType.Weight)
-                    {
-                        <div class="prog-tile">
-                            <div class="prog-tile-val">@(p.VolumeChange is { } v ? $"{ProgressEngine.Signed(v * 100, 0)}%" : "-")</div>
-                            <div class="prog-tile-label">Work per session</div>
-                        </div>
-                        <div class="prog-tile">
-                            <div class="prog-tile-val">@p.AvgWorkSets.ToString("0.#")</div>
-                            <div class="prog-tile-label">Working sets</div>
-                        </div>
-                    }
-                    <div class="prog-tile">
-                        <div class="prog-tile-val">@p.PerWeek.ToString("0.#")<small>/wk</small></div>
-                        <div class="prog-tile-label">Sessions</div>
-                    </div>
-                    <div class="prog-tile">
-                        <div class="prog-tile-val">@ProgressEngine.FormatScore(p.Sessions.Max(x => x.Score), p.Metric)</div>
-                        <div class="prog-tile-label">Best session</div>
-                    </div>
-                </div>
-            }
-            <div class="prog-list-title">Recent sessions</div>
-            <div class="prog-list">
-                @foreach (var x in Enumerable.Reverse(p.Sessions).Take(8))
-                {
-                    <div class="prog-row @(x.Best ? "prog-row--best" : "")">
-                        <div class="prog-row-date">@x.Date.ToString(x.Date.Year == DateTime.Today.Year ? "MMM d" : "MMM d, yy")</div>
-                        <div class="prog-row-sets">@x.Sets</div>
-                        <div class="prog-row-score">
-                            <span>@ProgressEngine.FormatScore(x.Score, p.Metric)</span>
-                            @if (x.Best)
-                            {
-                                <em class="prog-delta prog-delta--best">Best</em>
-                            }
-                            else if (x.Delta is { } dl && Math.Abs(dl) >= 0.005)
-                            {
-                                <em class="prog-delta @(dl > 0 ? "pos" : "neg")">@ProgressEngine.Signed(dl * 100, 0)%</em>
-                            }
-                        </div>
-                    </div>
-                }
-            </div>
-        </div>
-    };
 
     private RenderFragment TrendIcon(string trend, bool large) => __builder =>
     {
@@ -476,6 +346,5 @@
     {
         try { await JS.InvokeVoidAsync("chartInterop.destroyChart", _canvasId); } catch { }
         try { await JS.InvokeVoidAsync("chartInterop.destroyChart", _fullscreenCanvasId); } catch { }
-        try { await JS.InvokeVoidAsync("chartInterop.destroyChart", _progressCanvasId); } catch { }
     }
 }

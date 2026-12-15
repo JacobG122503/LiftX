@@ -27,11 +27,10 @@ public class ExerciseSummary
 
     /// <summary>Every set of this exercise that day, in the order they were done.</summary>
     public List<FlatSet> Sets { get; } = new();
-    /// <summary>Working sets: weighted sets at 80%+ of the day's heaviest weight (warm-ups left out).</summary>
-    public int WorkingSets { get; set; }
-    /// <summary>Average est. 1RM across the working sets: the whole session, not just its best set.</summary>
-    public double WorkingE1RM { get; set; }
-    public double WorkingVolume { get; set; }
+    /// <summary>This session's strength from all its working sets (see <see cref="StatsEngine.SessionStrength"/>).</summary>
+    public double SessionStrength { get; set; }
+    /// <summary>Overall strength level as of this session: <see cref="SessionStrength"/> smoothed over time.</summary>
+    public double Progress { get; set; }
 }
 
 public class StatsSnapshot
@@ -190,31 +189,82 @@ public static class StatsEngine
         foreach (var d in list)
         {
             d.AvgWeight = weightSum[d.Date] / d.TotalSets;
-            WorkingSets(d);
+            d.SessionStrength = SessionStrength(d);
         }
         list.Sort((x, y) => x.Date.CompareTo(y.Date));
+        SmoothProgress(list);
         return list;
     }
 
+    // ── Progress ─────────────────────────────────────────────────────────
+    // The "Progress" metric answers "am I getting stronger overall?" using every working set, not one entry:
+    //  1. Each working set gets a rep-adjusted est. 1RM (Epley up to 10 reps; above that Mayhew, which doesn't
+    //     overrate high-rep sets the way Epley does, scaled to meet Epley at 10 reps; capped at 20 reps).
+    //  2. A session's strength is the average of its best 3 working sets, so one lucky set (or one sloppy one)
+    //     can't swing it, and back-off sets done tired don't drag it down.
+    //  3. The line is that number smoothed over time (exponential moving average with a 14-day half-life,
+    //     weighted by the actual days between sessions), so it shows your real level instead of day-to-day noise.
+
     /// <summary>Share of the day's top weight a set needs to count as a working set (below it is a warm-up).</summary>
     public const double WorkingShare = 0.8;
+    private const int SessionTopSets = 3;
+    private const double ProgressHalfLifeDays = 14;
 
     public static bool IsWorkingSet(FlatSet s, double topWeight) =>
         s.Weight > 0 && s.Reps > 0 && s.Weight >= topWeight * WorkingShare;
 
-    private static void WorkingSets(ExerciseSummary d)
+    /// <summary>Rep-adjusted est. 1RM for one set (step 1 above).</summary>
+    public static double StrengthEstimate(double weight, int reps)
     {
-        int n = 0; double e1Sum = 0, vol = 0;
-        foreach (var s in d.Sets)
+        if (weight <= 0 || reps <= 0) return 0;
+        if (reps <= 10) return weight * (1 + reps / 30.0);
+        int r = Math.Min(reps, 20);
+        static double Mayhew(int n) => 100 / (52.2 + 41.9 * Math.Exp(-0.055 * n));
+        return weight * Mayhew(r) * ((1 + 10 / 30.0) / Mayhew(10));
+    }
+
+    /// <summary>Average of the session's best working sets (step 2 above).</summary>
+    public static double SessionStrength(ExerciseSummary d)
+    {
+        var top = d.Sets.Where(s => IsWorkingSet(s, d.MaxWeight))
+            .Select(s => StrengthEstimate(s.Weight, s.Reps))
+            .OrderByDescending(v => v).Take(SessionTopSets).ToList();
+        return top.Count == 0 ? 0 : top.Average();
+    }
+
+    /// <summary>Time-weighted exponential moving average of session strength (step 3 above).</summary>
+    private static void SmoothProgress(List<ExerciseSummary> days)
+    {
+        double level = 0; DateTime? prev = null;
+        foreach (var d in days)
         {
-            if (!IsWorkingSet(s, d.MaxWeight)) continue;
-            n++;
-            e1Sum += ExerciseInfo.Est1RM(s.Weight, s.Reps);
-            vol += s.Weight * s.Reps;
+            if (d.SessionStrength <= 0) { d.Progress = level; continue; }
+            if (prev == null || level <= 0) level = d.SessionStrength;
+            else
+            {
+                var gap = Math.Max(1, (d.Date - prev.Value).TotalDays);
+                var alpha = 1 - Math.Pow(0.5, gap / ProgressHalfLifeDays);
+                level += alpha * (d.SessionStrength - level);
+            }
+            prev = d.Date;
+            d.Progress = level;
         }
-        d.WorkingSets = n;
-        d.WorkingE1RM = n == 0 ? 0 : e1Sum / n;
-        d.WorkingVolume = vol;
+    }
+
+    /// <summary>All of a session's sets, compact: "135×8 · 155×6, 6, 5" (same weight in a row is grouped).</summary>
+    public static string SetsText(ExerciseSummary d)
+    {
+        var parts = new List<string>();
+        var sets = d.Sets;
+        int i = 0;
+        while (i < sets.Count)
+        {
+            var w = sets[i].Weight;
+            var reps = new List<string>();
+            while (i < sets.Count && sets[i].Weight == w) { reps.Add(sets[i].Reps.ToString()); i++; }
+            parts.Add(w > 0 ? $"{ExerciseInfo.Num(w)}×{string.Join(", ", reps)}" : $"{string.Join(", ", reps)} reps");
+        }
+        return string.Join(" · ", parts);
     }
 
     // ── Metrics ──────────────────────────────────────────────────────────
@@ -242,7 +292,7 @@ public static class StatsEngine
         "reps" => data.Select(d => (double)d.TotalReps).ToArray(),
         "maxreps" => data.Select(d => (double)d.MaxReps).ToArray(),
         "est1rm" => data.Select(d => Math.Round(d.MaxEstimated1RM, 1)).ToArray(),
-        "progress" => data.Select(d => Math.Round(d.WorkingE1RM, 1)).ToArray(),
+        "progress" => data.Select(d => Math.Round(d.Progress, 1)).ToArray(),
         "assist" => data.Select(d => -d.MinWeight).ToArray(),
         "time" => data.Select(d => Math.Round(d.TotalSeconds / 60.0, 1)).ToArray(),
         "maxtime" => data.Select(d => (double)d.MaxSeconds).ToArray(),
@@ -256,7 +306,7 @@ public static class StatsEngine
         "reps" => "Total Reps",
         "maxreps" => "Best Set (reps)",
         "est1rm" => "Est. 1RM (lbs)",
-        "progress" => "Working sets, avg est. 1RM (lbs)",
+        "progress" => "Strength level, all working sets (lbs)",
         "assist" => "Assistance (−lbs, higher = less help)",
         "time" => "Time (min)",
         "maxtime" => "Best Hold (sec)",
