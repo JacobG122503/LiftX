@@ -1,0 +1,423 @@
+@* Month in Review: one finished month's stats in a scrollable sheet (worked out in Services/MonthReview.cs).
+   Opened from the banner on Insights (last month) and the report icon on each finished month in the Calendar. *@
+@inherits StateComponent
+
+@{
+    var r = Review;
+    var nextName = r.Start.AddMonths(1).ToString("MMMM");
+}
+
+<div class="overlay overlay--bottom" @onclick="OnClose">
+    <div class="sheet mr-sheet" @onclick:stopPropagation="true" role="dialog" aria-label="@r.Title review">
+        <div class="sheet-head">
+            <div class="mr-head">
+                <div class="mr-eyebrow"><Icon Name="report" Size="14" Stroke="2.4" /> Month in review</div>
+                <div class="sheet-title">@r.Title</div>
+            </div>
+            <button class="icon-btn" @onclick="OnClose" aria-label="Close"><Icon Name="x" Size="26" /></button>
+        </div>
+
+        @if (r.Empty)
+        {
+            <div class="empty-state">No lifts logged in @r.MonthName.</div>
+        }
+        else
+        {
+            @* ── Headline ── *@
+            <section class="mr-hero" style="--i:0">
+                <h2 class="mr-headline">@r.Headline</h2>
+                <p class="mr-subline">@r.Subline</p>
+                @if (r.Badges.Count > 0)
+                {
+                    <div class="mr-badges">
+                        @foreach (var b in r.Badges)
+                        {
+                            <span class="ins-badge"><Icon Name="@b.Icon" Size="15" Stroke="2.4" />@b.Text</span>
+                        }
+                    </div>
+                }
+                <div class="mr-stats">
+                    @foreach (var st in r.Stats)
+                    {
+                        <div class="mr-stat">
+                            <div class="mr-stat-v">@st.Value</div>
+                            <div class="mr-stat-l">@st.Label</div>
+                            @if (st.Delta != null)
+                            {
+                                <div class="mr-delta @(st.Trend > 0 ? "up" : "down")">@(st.Trend > 0 ? "▲" : "▼") @st.Delta.TrimStart('+', '−')</div>
+                            }
+                            else if (r.HasPrev)
+                            {
+                                <div class="mr-delta">same</div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="mr-vs">@(r.HasPrev ? $"▲▼ compared with {r.PrevName}" : r.FirstMonth ? "Your first month of lifting in LiftX" : $"No lifts in {r.PrevName} to compare with")</div>
+            </section>
+
+            @* ── Calendar + rhythm ── *@
+            <section class="mr-sec" style="--i:1">
+                <div class="mr-h"><Icon Name="calendar" Size="18" Stroke="2.3" /> Consistency</div>
+                <div class="mr-card mr-cal-card">
+                    <div class="mr-cal mr-dow"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>
+                    <div class="mr-cal">
+                        @for (int b = 0; b < r.Lead; b++)
+                        {
+                            <div></div>
+                        }
+                        @foreach (var d in r.Days)
+                        {
+                            var day = d.Date;
+                            if (d.Lifts > 0)
+                            {
+                                var label = $"{day:MMM d}: {d.Lifts} lift{(d.Lifts == 1 ? "" : "s")}{(d.Pr ? ", PR" : "")}";
+                                <button class="mr-day l@(d.Level) @(d.Pr ? "pr" : "")" @onclick="() => _day = day" aria-label="@label">@day.Day</button>
+                            }
+                            else
+                            {
+                                <div class="mr-day">@day.Day</div>
+                            }
+                        }
+                    </div>
+                    <div class="mr-cal-key">
+                        <span><i class="mr-key l0"></i>Rest</span>
+                        <span><i class="mr-key l1"></i><i class="mr-key l2"></i><i class="mr-key l3"></i><i class="mr-key l4"></i>Light → big</span>
+                        @if (r.Days.Any(d => d.Pr))
+                        {
+                            <span><i class="mr-key pr"></i>PR</span>
+                        }
+                    </div>
+                </div>
+                <div class="mr-tiles">
+                    @foreach (var t in r.Rhythm)
+                    {
+                        <div class="mr-tile">
+                            <span class="mr-tile-icon"><Icon Name="@t.Icon" Size="18" Stroke="2.2" /></span>
+                            <div class="mr-tile-main">
+                                <div class="mr-tile-v">@t.Value</div>
+                                <div class="mr-tile-l">@t.Label</div>
+                                @if (t.Sub != null)
+                                {
+                                    <div class="mr-tile-s">@t.Sub</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </section>
+
+            @* ── PRs ── *@
+            @if (r.Prs.Count > 0)
+            {
+                var big = r.BiggestPr;
+                var rest = r.Prs.Where(p => p != big).ToList();
+                <section class="mr-sec" style="--i:2">
+                    <div class="mr-h"><Icon Name="trophy" Size="18" Stroke="2.3" /> PRs <span class="mr-h-sub">@r.PrSets PR set@(r.PrSets == 1 ? "" : "s") on @r.Prs.Count lift@(r.Prs.Count == 1 ? "" : "s")</span></div>
+                    @if (big != null)
+                    {
+                        <div class="pr-box mr-bigpr">
+                            <div class="mr-bigpr-tag">Biggest jump · @big.Date.ToString("MMM d")</div>
+                            <div class="mr-bigpr-name">@big.Exercise</div>
+                            <div class="mr-bigpr-line">@big.From → <strong>@big.To</strong></div>
+                            <div class="mr-bigpr-gain">@big.Gain · +@Math.Max(1, Math.Round(big.GainPct * 100))%</div>
+                        </div>
+                    }
+                    @if (rest.Count > 0)
+                    {
+                        <div class="mr-card mr-list">
+                            @foreach (var p in _allPrs ? rest : rest.Take(5))
+                            {
+                                var ex = p.Exercise;
+                                <div class="mr-row">
+                                    <div class="mr-row-main">
+                                        <div class="mr-row-name"><span>@p.Exercise</span><StatsButton Name="@ex" Size="16" OnClick="() => _statsFor = ex" /></div>
+                                        <div class="mr-row-sub">@p.From → <strong>@p.To</strong> · @p.Date.ToString("MMM d")@(p.Count > 1 ? $" · {p.Count} PR sets" : "")</div>
+                                    </div>
+                                    <span class="mr-gain">@p.Gain</span>
+                                </div>
+                            }
+                        </div>
+                        @if (rest.Count > 5)
+                        {
+                            <button class="ins-more" @onclick="() => _allPrs = !_allPrs">
+                                @(_allPrs ? "Show less" : $"Show {rest.Count - 5} more")
+                                <Icon Name="@(_allPrs ? "chevron-up" : "chevron-down")" Size="18" Stroke="2.4" />
+                            </button>
+                        }
+                    }
+                </section>
+            }
+
+            @* ── Best sessions ── *@
+            @if (r.Sessions.Count > 0)
+            {
+                <section class="mr-sec" style="--i:3">
+                    <div class="mr-h"><Icon Name="medal" Size="18" Stroke="2.3" /> Best sessions <span class="mr-h-sub">tap to see the day</span></div>
+                    <div class="mr-sessions">
+                        @foreach (var s in r.Sessions)
+                        {
+                            var day = DateOnly.FromDateTime(s.Date);
+                            <button class="mr-session" @onclick="() => _day = day">
+                                <span class="mr-session-label"><Icon Name="@s.Icon" Size="15" Stroke="2.4" />@s.Label</span>
+                                <span class="mr-session-v">@s.Value</span>
+                                <span class="mr-session-t">@s.Title</span>
+                                <span class="mr-session-d">@s.Date.ToString("ddd, MMM d")</span>
+                            </button>
+                        }
+                    </div>
+                </section>
+            }
+
+            @* ── Top exercises + most improved ── *@
+            @if (r.TopExercises.Count > 0)
+            {
+                <section class="mr-sec" style="--i:4">
+                    <div class="mr-h"><Icon Name="dumbbell" Size="18" Stroke="2.3" /> Top exercises <span class="mr-h-sub">@r.ExerciseCount different, by sets</span></div>
+                    <div class="mr-card mr-list">
+                        @for (int i = 0; i < r.TopExercises.Count; i++)
+                        {
+                            var e = r.TopExercises[i];
+                            var ex = e.Name;
+                            <div class="mr-ex">
+                                <span class="mr-ex-rank">@(i + 1)</span>
+                                <div class="mr-ex-main">
+                                    <div class="mr-row-name">
+                                        <span>@e.Name</span>
+                                        @if (e.New && !r.FirstMonth)
+                                        {
+                                            <span class="mr-new">New</span>
+                                        }
+                                        <StatsButton Name="@ex" Size="16" OnClick="() => _statsFor = ex" />
+                                    </div>
+                                    <div class="mr-ex-bar"><i style="width:@Pct(e.Share)%"></i></div>
+                                    <div class="mr-row-sub">@e.Sets set@(e.Sets == 1 ? "" : "s") · @e.Sessions lift@(e.Sessions == 1 ? "" : "s")@(e.Best != "" ? $" · {e.Best}" : "")</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+
+            @if (r.Rising.Count > 0)
+            {
+                var top = r.Rising[0];
+                var topEx = top.Exercise;
+                <section class="mr-sec" style="--i:5">
+                    <div class="mr-h"><Icon Name="trend-up" Size="18" Stroke="2.3" /> Most improved <span class="mr-h-sub">@(top.Unit == "lbs" ? "est. 1-rep max" : "best set"), going in vs end of month</span></div>
+                    <div class="mr-card mr-improved">
+                        <div class="mr-improved-pct">+@Math.Round(top.ChangePct * 100)%</div>
+                        <div class="mr-improved-main">
+                            <div class="mr-row-name"><span>@top.Exercise</span><StatsButton Name="@topEx" Size="16" OnClick="() => _statsFor = topEx" /></div>
+                            <div class="mr-row-sub">@top.From → <strong>@top.To</strong> @top.Unit</div>
+                        </div>
+                    </div>
+                    @if (r.Rising.Count > 1)
+                    {
+                        <div class="mr-card mr-list">
+                            @foreach (var m in r.Rising.Skip(1))
+                            {
+                                var ex = m.Exercise;
+                                <div class="mr-row">
+                                    <div class="mr-row-main">
+                                        <div class="mr-row-name"><span>@m.Exercise</span><StatsButton Name="@ex" Size="16" OnClick="() => _statsFor = ex" /></div>
+                                        <div class="mr-row-sub">@m.From → @m.To @m.Unit</div>
+                                    </div>
+                                    <span class="mr-gain up">+@Math.Round(m.ChangePct * 100)%</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+            @* ── Muscle balance ── *@
+            var groups = r.Groups.Where(g => g.Sets > 0 || g.PrevSets > 0 || InsightsEngine.MajorGroups.Contains(g.Group)).ToList();
+            var maxSets = Math.Max(1, groups.Select(g => Math.Max(g.Sets, g.PrevSets)).DefaultIfEmpty(1).Max());
+            @if (groups.Any(g => g.Sets > 0))
+            {
+                <section class="mr-sec" style="--i:6">
+                    <div class="mr-h"><Icon Name="scale" Size="18" Stroke="2.3" /> Muscle balance <span class="mr-h-sub">sets per group@(r.HasPrev ? $" vs {r.PrevName}" : "")</span></div>
+                    <div class="mr-card ins-balance">
+                        @foreach (var g in groups)
+                        {
+                            var delta = g.Sets - g.PrevSets;
+                            <div class="ins-bal-row @(g.Sets == 0 ? "mr-zero" : "")">
+                                <span class="ins-bal-name">@g.Group</span>
+                                <span class="ins-bal-track">
+                                    @if (g.Sets > 0)
+                                    {
+                                        <i class="ins-bal-fill" style="width:@Pct(g.Sets / (double)maxSets)%"></i>
+                                    }
+                                    @if (r.HasPrev && g.PrevSets > 0)
+                                    {
+                                        <i class="ins-bal-prev" style="left:@Pct(g.PrevSets / (double)maxSets)%" title="@g.PrevSets sets in @r.PrevName"></i>
+                                    }
+                                </span>
+                                <span class="ins-bal-val">
+                                    @g.Sets
+                                    @if (r.HasPrev && delta != 0)
+                                    {
+                                        <span class="ins-delta @(delta > 0 ? "up" : "down")">@(delta > 0 ? "+" : "−")@Math.Abs(delta)</span>
+                                    }
+                                </span>
+                            </div>
+                        }
+                        @if (r.HasPrev)
+                        {
+                            <div class="ins-bal-key"><span><i class="ins-key-fill"></i>@r.MonthName</span><span><i class="ins-key-prev"></i>@r.PrevName</span></div>
+                        }
+                        @foreach (var sp in new[] { r.PushPull, r.UpperLower })
+                        {
+                            if (sp == null) continue;
+                            var total = Math.Max(1, sp.Left + sp.Right);
+                            var leftPct = Pct(sp.Left / (double)total);
+                            <div class="ins-split">
+                                <div class="ins-split-labels">
+                                    <span><strong>@sp.LeftName</strong> @leftPct%</span>
+                                    <span>@(100 - leftPct)% <strong>@sp.RightName</strong></span>
+                                </div>
+                                <div class="ins-split-bar">
+                                    <i class="ins-split-left" style="width:@leftPct%"></i>
+                                    <i class="ins-split-mid"></i>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+
+            @* ── Needed more focus ── *@
+            <section class="mr-sec" style="--i:7">
+                <div class="mr-h"><Icon Name="target" Size="18" Stroke="2.3" /> Needed more focus</div>
+                @if (r.Focus.Count == 0)
+                {
+                    <div class="mr-card ins-allgood">
+                        <div class="ins-empty-icon"><Icon Name="check-circle" Size="28" Stroke="2" /></div>
+                        <div><strong>Nothing stood out</strong></div>
+                        <div class="muted">Balanced and consistent. Nice month.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="ins-tips">
+                        @foreach (var n in r.Focus)
+                        {
+                            <div class="ins-tip mr-tip ins-tone-@n.Tone.ToString().ToLowerInvariant()">
+                                <div class="ins-tip-icon"><Icon Name="@n.Icon" Size="20" Stroke="2.2" /></div>
+                                <div class="ins-tip-main">
+                                    <div class="ins-tip-tag">@n.Tag</div>
+                                    <div class="ins-tip-title">@n.Title</div>
+                                    @if (n.Body != null)
+                                    {
+                                        <div class="mr-tip-body">@n.Body</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            @* ── Fun stats ── *@
+            @if (r.Fun.Count > 0)
+            {
+                <section class="mr-sec" style="--i:8">
+                    <div class="mr-h"><Icon Name="zap" Size="18" Stroke="2.3" /> Fun stats</div>
+                    <div class="ins-alltime mr-fun">
+                        @foreach (var t in r.Fun)
+                        {
+                            if (t.Icon == "")
+                            {
+                                <div class="mr-card mr-fun-hero">
+                                    <span class="mr-fun-emoji" aria-hidden="true">@t.Value</span>
+                                    <div>
+                                        <div class="mr-fun-lead">You lifted about</div>
+                                        <div class="mr-fun-v">@t.Label</div>
+                                        <div class="mr-fun-s">@t.Sub</div>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="mr-card ins-at">
+                                    <div class="ins-at-val">@t.Value</div>
+                                    <div class="ins-at-lbl">@t.Label</div>
+                                    @if (t.Sub != null)
+                                    {
+                                        <div class="ins-at-sub">@t.Sub</div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                </section>
+            }
+
+            @* ── Next month ── *@
+            @if (r.Next.Count > 0)
+            {
+                <section class="mr-sec" style="--i:9">
+                    <div class="mr-h"><Icon Name="arrow-right" Size="18" Stroke="2.3" /> @nextName focus</div>
+                    <div class="mr-card mr-next">
+                        @foreach (var n in r.Next)
+                        {
+                            <div class="mr-next-row ins-tone-@n.Tone.ToString().ToLowerInvariant()">
+                                <span class="mr-next-icon"><Icon Name="@n.Icon" Size="18" Stroke="2.3" /></span>
+                                <div class="mr-next-main">
+                                    <div class="ins-tip-tag">@n.Tag</div>
+                                    <div class="mr-next-title">@n.Title</div>
+                                    @if (n.Body != null)
+                                    {
+                                        <div class="mr-tip-body">@n.Body</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    </div>
+</div>
+
+@if (_day != null)
+{
+    <DaySheet Day="_day.Value" OnClose="() => _day = null" />
+}
+
+@if (_statsFor != null)
+{
+    <ExerciseStatsModal Name="@_statsFor" OnClose="() => _statsFor = null" />
+}
+
+@code {
+    /// <summary>The month to review (any finished month; the sheet works out the rest).</summary>
+    [Parameter, EditorRequired] public int Year { get; set; }
+    [Parameter, EditorRequired] public int Month { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private DateOnly? _day;
+    private string? _statsFor;
+    private bool _allPrs;
+
+    // Worked out once per month shown, and again only if the data changes (e.g. a lift edited from a day in here)
+    private MonthReviewData? _review;
+    private (int Version, int Year, int Month) _key;
+
+    private MonthReviewData Review
+    {
+        get
+        {
+            var key = (S.Version, Year, Month);
+            if (_review == null || key != _key)
+            {
+                _key = key;
+                _review = MonthReview.Build(S.Data.Workouts, S.TypeOf, S.Prs, Year, Month);
+            }
+            return _review;
+        }
+    }
+
+    private static int Pct(double share) => (int)Math.Round(Math.Clamp(share, 0, 1) * 100);
+}

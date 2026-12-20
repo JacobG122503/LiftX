@@ -146,6 +146,23 @@ else
             }
         </section>
 
+        @* ── Last month's review (hidden if you didn't lift that month) ── *@
+        @{
+            var lastMonth = MonthReview.PreviousMonth(DateTime.Today);
+            var (lmLifts, lmPrs) = MonthReview.Count(S.Data.Workouts, S.Prs, lastMonth.Year, lastMonth.Month);
+        }
+        @if (lmLifts > 0)
+        {
+            <button class="mr-banner" style="--i:3" @onclick="() => _review = (lastMonth.Year, lastMonth.Month)">
+                <span class="mr-banner-icon"><Icon Name="report" Size="22" Stroke="2.2" /></span>
+                <span class="mr-banner-main">
+                    <span class="mr-banner-title">@MonthReview.ShortName(lastMonth.Year, lastMonth.Month, DateTime.Today) Review</span>
+                    <span class="mr-banner-sub">@lmLifts lift@(lmLifts == 1 ? "" : "s")@(lmPrs > 0 ? $" · {lmPrs} PR{(lmPrs == 1 ? "" : "s")}" : "") · your month in numbers</span>
+                </span>
+                <Icon Name="chevron-right" Size="20" Stroke="2.4" Class="mr-banner-go" />
+            </button>
+        }
+
         @* ── Muscle readiness ── *@
         <section class="ins-section" style="--i:3">
             <SectionHead Title="Muscle Readiness" Sub="Days since each group was trained" />
@@ -493,6 +510,11 @@ else
     <ExerciseStatsModal Name="@_statsFor" OnClose="() => _statsFor = null" />
 }
 
+@if (_review is { } rv)
+{
+    <MonthReviewSheet Year="rv.Year" Month="rv.Month" OnClose="() => _review = null" />
+}
+
 @if (_showSharePreview)
 {
     <div class="overlay" @onclick="() => _showSharePreview = false">
@@ -512,6 +534,7 @@ else
 
 @code {
     private string? _statsFor;
+    private (int Year, int Month)? _review;
     private int _repDays = 60;
 
     private static string RangeLabel(int days) => days switch { 0 => "All", 365 => "1Y", _ => $"{days}D" };

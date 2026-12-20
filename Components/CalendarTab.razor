@@ -20,6 +20,7 @@
     var month = new DateOnly(first.Year, first.Month, 1);
     var endMonth = new DateOnly(end.Year, end.Month, 1);
     var prDays = S.Prs.Days; // days you set a PR: gold
+    var thisMonthStart = new DateOnly(today.Year, today.Month, 1);
 }
 
 <div class="cal-stats">
@@ -39,6 +40,13 @@
         <div class="cal-month-head">
             <span>@m.ToString("MMMM yyyy")</span>
             <span class="cal-month-count">@count @(count == 1 ? "lift" : "lifts")</span>
+            @* Finished months you lifted in: the Month in Review report *@
+            @if (count > 0 && m < thisMonthStart)
+            {
+                <button class="icon-btn cal-report-btn" @onclick="() => _review = mm" aria-label="@mm.ToString("MMMM yyyy") review" title="Month in review">
+                    <Icon Name="report" Size="22" Stroke="2.1" />
+                </button>
+            }
         </div>
         <div class="cal-grid cal-dow">
             <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
@@ -70,8 +78,14 @@
     <DaySheet Day="_day.Value" OnClose="() => _day = null" />
 }
 
+@if (_review is { } rv)
+{
+    <MonthReviewSheet Year="rv.Year" Month="rv.Month" OnClose="() => _review = null" />
+}
+
 @code {
     private DateOnly? _day;
+    private DateOnly? _review;
 
     // Spinner first, months on the next frame: drawing every month since you started takes a moment on a phone
     private bool _ready, _scrolled;
