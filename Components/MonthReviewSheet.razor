@@ -72,7 +72,13 @@
                             if (d.Lifts > 0)
                             {
                                 var label = $"{day:MMM d}: {d.Lifts} lift{(d.Lifts == 1 ? "" : "s")}{(d.Pr ? ", PR" : "")}";
-                                <button class="mr-day l@(d.Level) @(d.Pr ? "pr" : "")" @onclick="() => _day = day" aria-label="@label">@day.Day</button>
+                                <button class="mr-day l@(d.Level) @(d.Pr ? "pr" : "")" @onclick="() => _day = day" aria-label="@label">
+                                    @day.Day
+                                    @if (d.Pr)
+                                    {
+                                        <i class="mr-pr-dot"></i>
+                                    }
+                                </button>
                             }
                             else
                             {

@@ -191,12 +191,8 @@ public static class MonthReview
         r.Stats.Add(new MrStat("zap", now.Reps.ToString("N0"), now.Reps == 1 ? "Rep" : "Reps", d4, t4));
         var (d5, t5) = Count(prsNow, prsWas);
         r.Stats.Add(new MrStat("trophy", prsNow.ToString("N0"), prsNow == 1 ? "PR" : "PRs", d5, t5));
-        if (now.Seconds > 0)
-        {
-            var (d6, t6) = Pct(now.Seconds, was.Seconds);
-            r.Stats.Add(new MrStat("timer", Hours(now.Seconds), "Time lifting", d6, t6));
-        }
-        else if (now.Days != now.Workouts)
+        // LiftX doesn't time lifts, so the sixth number is days trained or exercises
+        if (now.Days != now.Workouts)
         {
             var (d6, t6) = Count(now.Days, was.Days);
             r.Stats.Add(new MrStat("calendar", now.Days.ToString("N0"), now.Days == 1 ? "Day trained" : "Days trained", d6, t6));
@@ -352,10 +348,6 @@ public static class MonthReview
         if (prLift.N > 0 && ws.FirstOrDefault(w => w.Date == prLift.Date) is { } pw)
             r.Sessions.Add(new MrSession("trophy", "Most PRs", Name(pw), pw.Date, $"{prLift.N} PR{(prLift.N == 1 ? "" : "s")}"));
 
-        var longest = ws.Where(w => w.DurationSeconds > 0).MaxBy(w => w.DurationSeconds!.Value);
-        if (longest != null)
-            r.Sessions.Add(new MrSession("timer", "Longest session", Name(longest), longest.Date, Hours(longest.DurationSeconds!.Value)));
-        else
         {
             var most = ws.MaxBy(Sets)!;
             if (bigVol <= 0 || most != big)
