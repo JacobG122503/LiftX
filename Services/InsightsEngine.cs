@@ -52,11 +52,8 @@ public sealed class InsightsSnapshot
     public Split? PushPull { get; set; }
     public Split? UpperLower { get; set; }
 
-    public List<PrTarget> PrTargets { get; } = new();
     /// <summary>When the next PR on each current lift should land, soonest first.</summary>
     public List<PrForecastItem> Forecast { get; } = new();
-    /// <summary>Current lifts whose next PR is too far out to put a date on.</summary>
-    public List<string> ForecastTooFar { get; } = new();
     public List<Mover> Rising { get; } = new();
     public List<Mover> Slipping { get; } = new();
 
@@ -267,12 +264,11 @@ public static class InsightsEngine
         var cut60 = end.AddDays(-59);
         var cut90 = end.AddDays(-89);
         int liftsLast30 = workouts.Count(w => w.Date.Date >= recentCut && w.Date.Date <= end);
-        var lastPr = prs.Events.GroupBy(e => e.Exercise, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Max(e => e.Date), StringComparer.OrdinalIgnoreCase);
 
         var setsByDay = stats.Records.ToLookup(r => (r.Exercise, r.Date.Date));
-        // The odds of beating each PR soon (trend + day-to-day bounce): drives Close PRs and the "PR in reach" tip
-        var odds = PrOdds.Find(stats, lastPr, end);
+        // When each PR should fall: drives PR Forecast and the "PR in reach" tip, so they always agree
+        var forecast = PrForecast.Build(stats, end);
+        var soon = forecast.ToDictionary(f => f.Exercise, StringComparer.OrdinalIgnoreCase);
         int closeCount = 0, readyCount = 0, plateauCount = 0, slipCount = 0, droppedCount = 0;
 
         // Most-done first, so the limits keep the lifts you care about
@@ -296,12 +292,12 @@ public static class InsightsEngine
 
                 if (current && best > 0)
                 {
-                    // 1. A PR you've got a real shot at (see PrOdds for the math)
-                    if (odds.TryGetValue(name, out var od) && od.Chance >= 0.45 && closeCount < 2)
+                    // 1. A PR you've got a real shot at (see PrForecast for the math)
+                    if (soon.TryGetValue(name, out var fc) && fc.NextChance >= 0.25 && closeCount < 2)
                     {
                         closeCount++;
-                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {Math.Round(od.Chance * 100)}% chance at a PR",
-                            $"Best {od.Best}. {od.First}{(od.Second != null ? $" or {od.Second}" : "")} beats it.", 66, name));
+                        tips.Add(new Insight("target", Tone.Gold, "PR in reach", $"{name}: {Math.Round(fc.NextChance * 100)}% chance at a PR",
+                            $"Best {fc.Best}. {fc.Target} beats it.", 66, name));
                         continue;
                     }
 
@@ -364,16 +360,7 @@ public static class InsightsEngine
             }
         }
 
-        // Best odds first
-        ins.PrTargets.AddRange(PrOdds.Shortlist(odds, 5));
-
-        // Dates only make sense while you're training
-        if (!ins.Away)
-        {
-            var (onPace, tooFar) = PrForecast.Build(stats, odds, end);
-            ins.Forecast.AddRange(onPace);
-            ins.ForecastTooFar.AddRange(tooFar);
-        }
+        if (!ins.Away) ins.Forecast.AddRange(forecast); // dates only make sense while you're training
 
         // Movers: the last 90 days of each lift, compared to where it started
         var movers = new List<Mover>();

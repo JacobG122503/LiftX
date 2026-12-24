@@ -2175,78 +2175,53 @@ html:has(.wk) { overscroll-behavior: none; }
 .ins-split-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); opacity: 0.9; }
 
 /* ── PR forecast ──
-   History draws in, the forecast opens out from it, then the gold star lands on the PR line.
-   Everything waits (paused) until liftx.playWhenSeen adds .seen. Gold here = the PR itself, same as the set rows. */
+   Your PR so far draws in, the road ahead opens out from it, then the star lands on the next PR.
+   Everything waits (paused) until liftx.playWhenSeen adds .seen. All accent; only the star is gold. */
 .fc { padding: 14px; }
 .fc-head { display: flex; align-items: center; gap: 8px; }
-.fc-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; }
-.fc-date { font-size: 1.9rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; color: var(--gold-text); font-variant-numeric: tabular-nums; }
-.fc-lbl { font-size: 0.78rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.fc-beat { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-.fc-chart { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.fc-name { flex: 1; min-width: 0; font-weight: 800; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-next { margin-top: 2px; font-size: 1.75rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.fc-next em { font-style: normal; color: var(--accent-ink); }
+.fc-lbl { font-size: 0.84rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fc-chart { display: block; width: 100%; height: auto; margin-top: 14px; overflow: visible; }
 .fc-now { stroke: var(--border); stroke-width: 1; }
-.fc-bar { stroke: var(--gold-3); stroke-width: 1.4; stroke-dasharray: 2 4; stroke-linecap: round; opacity: 0.85; }
-.fc-tick { fill: var(--gold-text); font-size: 10.5px; font-weight: 800; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-.fc-past { fill: none; stroke: var(--accent-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: fc-draw 0.8s cubic-bezier(0.45, 0.05, 0.35, 1) both; }
-.fc-dot { fill: var(--accent-ink); animation: fade-in 0.3s ease-out 0.55s both; }
-.fc-ahead { fill: none; stroke: var(--accent-ink); stroke-width: 2.2; stroke-dasharray: 1 5.5; stroke-linecap: round; animation: fc-open 0.6s ease-out 0.75s both; }
-.fc-band { fill: var(--accent); opacity: 0.16; animation: fc-open 0.6s ease-out 0.75s both; }
-.fc-star { fill: var(--gold-2); stroke: var(--gold-4); stroke-width: 0.8; stroke-linejoin: round; animation: fc-star 0.6s cubic-bezier(0.3, 1.8, 0.5, 1) 1.25s both; }
-.fc-ring { fill: none; stroke: var(--gold-2); stroke-width: 2; opacity: 0; animation: fc-ring 0.7s ease-out 1.35s; }
-.fc-main:not(.seen) :is(.fc-past, .fc-dot, .fc-ahead, .fc-band, .fc-star, .fc-ring) { animation-play-state: paused; }
+.fc-dot { fill: var(--accent-ink); opacity: 0.4; }
+.fc-dots { animation: fade-in 0.4s ease-out 0.1s both; }
+.fc-past { fill: none; stroke: var(--accent-ink); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: fc-draw 0.8s cubic-bezier(0.45, 0.05, 0.35, 1) both; }
+.fc-ahead { fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-dasharray: 0.5 6; stroke-linecap: round; stroke-linejoin: round; animation: fc-open 0.6s ease-out 0.75s both; }
+.fc-end { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.fc-tag { fill: var(--text); font-size: 11.5px; font-weight: 800; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+.fc-tag--was { fill: var(--text-2); }
+.fc-late { animation: fade-in 0.35s ease-out 1.3s both; }
+.fc-star { fill: var(--gold-2); stroke: var(--gold-4); stroke-width: 0.8; stroke-linejoin: round; animation: fc-star 0.6s cubic-bezier(0.3, 1.8, 0.5, 1) 1.2s both; }
+.fc-ring { fill: none; stroke: var(--gold-2); stroke-width: 2; opacity: 0; animation: fc-ring 0.7s ease-out 1.3s; }
+.fc-main:not(.seen) :is(.fc-past, .fc-dots, .fc-ahead, .fc-late, .fc-star, .fc-ring) { animation-play-state: paused; }
 @keyframes fc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes fc-open { from { clip-path: inset(-10px 100% -10px -10px); } to { clip-path: inset(-10px); } }
 @keyframes fc-star { from { transform: scale(0) rotate(-70deg); opacity: 0; } 60% { opacity: 1; } }
 @keyframes fc-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
-.fc-x { position: relative; display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.7rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.fc-x-now { position: absolute; transform: translateX(-50%); }
-.fc-range { display: flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 0.85rem; font-weight: 600; color: var(--text-2); }
-.fc-range .icon { flex: none; color: var(--muted); }
-.fc-unit { margin-left: auto; flex: none; font-size: 0.72rem; color: var(--muted); }
-.fc-list { margin: 12px -6px 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.fc-x { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 2px; font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.fc-x span:last-child { text-align: right; }
+.fc-key { display: flex; justify-content: center; gap: 16px; margin-top: 10px; font-size: 0.74rem; font-weight: 600; color: var(--muted); }
+.fc-key span { display: inline-flex; align-items: center; gap: 6px; }
+.fc-key i { display: block; width: 16px; height: 0; border-top: 3px solid var(--accent-ink); border-radius: 2px; }
+.fc-key i.dot { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--accent-ink); opacity: 0.4; }
+.fc-key i.ahead { border-top-style: dotted; border-radius: 0; }
+.fc-odds-title { margin-top: 16px; font-size: 0.84rem; font-weight: 700; color: var(--text-2); }
+.fc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.fc-facts > div { padding: 10px 6px; border-radius: 12px; background: var(--accent-bg); text-align: center; }
+.fc-facts strong { display: block; font-size: 1.05rem; font-weight: 900; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fc-facts span { display: block; margin-top: 2px; line-height: 1.25; font-size: 0.72rem; font-weight: 600; color: var(--text-2); }
+.fc-list { margin: 14px -6px -6px; padding-top: 8px; border-top: 1px solid var(--border); }
 .fc-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px; border-radius: 11px; text-align: left; font-variant-numeric: tabular-nums; transition: background 0.15s; }
-.fc-row.active { background: var(--surface-2); }
+.fc-row.active { background: var(--accent-bg); }
 .fc-row-name { flex: 1; min-width: 0; font-weight: 700; font-size: 0.94rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fc-row-set { font-size: 0.82rem; color: var(--muted); }
-.fc-row-date { min-width: 54px; text-align: right; font-weight: 800; font-size: 0.9rem; }
-.fc-note { margin-top: 10px; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+.fc-row-set { font-size: 0.84rem; color: var(--text-2); }
+.fc-row-date { min-width: 54px; text-align: right; font-weight: 800; font-size: 0.9rem; color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) {
-    .fc-past, .fc-dot, .fc-ahead, .fc-band, .fc-star { animation: none !important; }
+    .fc-past, .fc-dots, .fc-ahead, .fc-late, .fc-star { animation: none !important; }
     .fc-ring { display: none; }
 }
-
-/* ── Next PRs ── */
-.ins-prs { display: grid; grid-template-columns: 1fr; gap: 10px; }
-.ins-pr { padding: 14px; }
-.ins-pr-head { display: flex; align-items: center; gap: 8px; }
-.ins-pr-name { flex: 1; min-width: 0; font-weight: 800; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ins-pr-meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
-.ins-pr-meta strong { color: var(--text-2); }
-.ins-meter-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.ins-meter { flex: 1; height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
-.ins-meter i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--accent-dark), var(--accent));
-    transform-origin: left center;
-    animation: ins-grow 1s cubic-bezier(0.2, 0.7, 0.3, 1) 0.2s both;
-}
-.ins-meter-val { font-size: 0.82rem; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
-.ins-pr-last { font-size: 0.76rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
-.ins-pr-targets { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.ins-pr-beat { font-size: 0.72rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px; }
-.ins-target {
-    padding: 5px 11px;
-    border-radius: 999px;
-    background: var(--accent-bg);
-    border: 1px solid var(--accent-bg-2);
-    color: var(--text);
-    font-weight: 800;
-    font-size: 0.88rem;
-    font-variant-numeric: tabular-nums;
-}
-.ins-or { font-size: 0.8rem; color: var(--muted); }
 
 /* ── Movers ── */
 .ins-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
@@ -2401,10 +2376,9 @@ html:has(.wk) { overscroll-behavior: none; }
 
 @media (min-width: 760px) {
     .ins-ready-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-    .ins-prs { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .ins > *, .ins-bar i, .ins-ring-fg, .ins-bal-fill, .ins-split-left, .ins-meter i, .ins-week i, .ins-day-bar i, .ins-reps-bar,
+    .ins > *, .ins-bar i, .ins-ring-fg, .ins-bal-fill, .ins-split-left, .ins-week i, .ins-day-bar i, .ins-reps-bar,
     .ins-ready--overdue .ins-ready-dot { animation: none !important; }
     .ins-reps-bar i { transition: none; }
 }

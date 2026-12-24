@@ -243,48 +243,7 @@ else
         @* ── PR forecast ── *@
         @if (ins.Forecast.Count > 0)
         {
-            <PrForecastCard Items="ins.Forecast" TooFar="ins.ForecastTooFar" OnStats="n => _statsFor = n" />
-        }
-
-        @* ── Next PRs ── *@
-        @if (ins.PrTargets.Count > 0)
-        {
-            <section class="ins-section" style="--i:5">
-                <SectionHead Title="Close PRs" Sub="Chance of beating each PR next session" />
-                <div class="ins-prs">
-                    @foreach (var p in ins.PrTargets)
-                    {
-                        var ex = p.Exercise;
-                        var pct = Math.Clamp((int)Math.Round(p.Chance * 100), 1, 99);
-                        <div class="card ins-pr">
-                            <div class="ins-pr-head">
-                                <span class="ins-pr-name">@p.Exercise</span>
-                                <StatsButton Name="@ex" OnClick="() => _statsFor = ex" />
-                            </div>
-                            <div class="ins-pr-meta">
-                                Best <strong>@p.Best</strong>
-                                @if (p.LastPr is { } lp)
-                                {
-                                    <span> · PR @lp.ToString(lp.Year == DateTime.Today.Year ? "MMM d" : "MMM d, yyyy")</span>
-                                }
-                            </div>
-                            <div class="ins-meter-row">
-                                <div class="ins-meter"><i style="width:@pct%"></i></div>
-                                <span class="ins-meter-val">@pct%</span>
-                            </div>
-                            <div class="ins-pr-last">Recent @p.Recent</div>
-                            <div class="ins-pr-targets">
-                                <span class="ins-target">@p.First</span>
-                                @if (p.Second != null)
-                                {
-                                    <span class="ins-or">or</span>
-                                    <span class="ins-target">@p.Second</span>
-                                }
-                            </div>
-                        </div>
-                    }
-                </div>
-            </section>
+            <PrForecastCard Items="ins.Forecast" OnStats="n => _statsFor = n" />
         }
 
         @* ── Movers ── *@

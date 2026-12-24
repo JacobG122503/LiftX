@@ -1,60 +1,59 @@
-@* PR Forecast on Insights: when the next PR on each lift should land (worked out in Services/PrForecast.cs).
+@* PR Forecast on Insights: what your next PR on each lift should be, and when (worked out in Services/PrForecast.cs).
    One lift is charted at a time; tap another in the list to swap it in and watch it draw. *@
 @inject IJSRuntime JS
 
 @{
     var f = Items.FirstOrDefault(i => i.Exercise == _picked) ?? Items[0];
     var c = Plot(f);
-    var unit = f.Type == ExerciseType.Reps ? "reps" : "est. 1RM";
     var rows = _all ? Items : Items.Take(Shown).ToList();
 }
 
 <section class="ins-section" style="--i:5">
-    <SectionHead Title="PR Forecast" Sub="When your next PRs should land" />
+    <SectionHead Title="PR Forecast" />
     <div class="card fc">
         @* @key: a new lift is a new element, so its animation plays from the start *@
         <div class="fc-main" @key="f.Exercise" @ref="_main">
             <div class="fc-head">
-                <span class="ins-pr-name">@f.Exercise</span>
+                <span class="fc-name">@f.Exercise</span>
                 <StatsButton Name="@f.Exercise" OnClick="() => OnStats.InvokeAsync(f.Exercise)" />
             </div>
-            <div class="fc-top">
-                <div>
-                    <div class="fc-date">@Date(f.Likely)</div>
-                    <div class="fc-lbl">@(f.Sessions == 1 ? "next session" : $"about {f.Sessions} sessions away")</div>
-                </div>
-                <div class="fc-beat">
-                    <span class="ins-target">@f.Target</span>
-                    <span class="fc-lbl">beats @f.Best</span>
-                </div>
-            </div>
+            <div class="fc-next">@f.Target <em>around @Date(f.Likely)</em></div>
+            <div class="fc-lbl">Best @f.Best · @Date(f.LastPr)</div>
 
-            <svg class="fc-chart" viewBox="0 0 @F(W) @F(H)" role="img" aria-label="@f.Exercise: next PR likely around @Date(f.Likely)">
-                <polygon class="fc-band" points="@c.Band" />
-                <line class="fc-now" x1="@F(c.NowX)" x2="@F(c.NowX)" y1="@F(Top)" y2="@F(Bottom)" />
-                <line class="fc-bar" x1="0" x2="@F(W)" y1="@F(c.BarY)" y2="@F(c.BarY)" />
+            <svg class="fc-chart" viewBox="0 0 @F(W) @F(H)" role="img"
+                 aria-label="@f.Exercise PR: @f.Best now, @f.Target around @Date(f.Likely), @f.Later in 3 months">
+                <line class="fc-now" x1="@F(X(0))" x2="@F(X(0))" y1="@F(Top - 10)" y2="@F(H)" />
+                <g class="fc-dots">
+                    @foreach (var (x, y) in c.Dots)
+                    {
+                        <circle class="fc-dot" cx="@F(x)" cy="@F(y)" r="2.8" />
+                    }
+                </g>
                 <polyline class="fc-past" pathLength="1" points="@c.Past" />
                 <polyline class="fc-ahead" points="@c.Ahead" />
-                @foreach (var (x, y) in c.Dots)
-                {
-                    <circle class="fc-dot" cx="@F(x)" cy="@F(y)" r="2.6" />
-                }
-                <g transform="translate(@F(c.PrX) @F(c.BarY))">
+                @* Razor reserves <text>, so SVG labels go in as markup *@
+                @((MarkupString)Tag("fc-tag fc-tag--was", X(0) - 8, c.NowY - 9, "end", f.Best))
+                <g class="fc-late">
+                    @if (c.ShowEnd)
+                    {
+                        <circle class="fc-end" cx="@F(X(Days))" cy="@F(c.EndY)" r="5.5" />
+                        @((MarkupString)Tag("fc-tag", W, c.EndY - 12, "end", f.Later))
+                    }
+                    @((MarkupString)Tag("fc-tag", c.StarX, c.StarTagY, c.StarAnchor, f.Target))
+                </g>
+                <g transform="translate(@F(c.StarX) @F(c.StarY))">
                     <circle class="fc-ring" r="9" />
                     <path class="fc-star" d="M0-9.5 2.8-3.2 9.6-2.6 4.4 1.9 6 8.6 0 5 -6 8.6 -4.4 1.9 -9.6-2.6 -2.8-3.2Z" />
                 </g>
-                @* Razor reserves <text>, so SVG labels go in as markup *@
-                @((MarkupString)$"<text class=\"fc-tick\" x=\"0\" y=\"{F(c.BarY - 5)}\">PR {ExerciseInfo.Num(Math.Round(f.Bar))}</text>")
             </svg>
-            <div class="fc-x">
-                <span>@(c.NowX > W * 0.24 ? Date(DateTime.Today.AddDays(c.From)) : "")</span>
-                <span class="fc-x-now" style="left:@F(c.NowX / W * 100)%">Today</span>
-                <span>@(c.NowX < W * 0.76 ? Date(DateTime.Today.AddDays(c.To)) : "")</span>
-            </div>
-            <div class="fc-range">
-                <Icon Name="calendar" Size="15" Stroke="2.3" />
-                <span>@Range(f)</span>
-                <span class="fc-unit">@unit</span>
+            <div class="fc-x"><span>3 months ago</span><span>Today</span><span>In 3 months</span></div>
+            <div class="fc-key"><span><i class="dot"></i>Each session</span><span><i></i>Your PR</span><span><i class="ahead"></i>Forecast</span></div>
+
+            <div class="fc-odds-title">Chance of a new PR</div>
+            <div class="fc-facts">
+                <div><strong>@Pct(f.NextChance)</strong><span>next session</span></div>
+                <div><strong>@Pct(f.MonthChance)</strong><span>in 30 days</span></div>
+                <div><strong>@Pct(f.EndChance)</strong><span>in 3 months</span></div>
             </div>
         </div>
 
@@ -72,10 +71,6 @@
                 }
             </div>
         }
-        @if (TooFar.Count > 0)
-        {
-            <div class="fc-note">Too far out to call: @string.Join(", ", TooFar.Take(3))@(TooFar.Count > 3 ? $" and {TooFar.Count - 3} more" : "")</div>
-        }
     </div>
     @if (Items.Count > Shown)
     {
@@ -88,11 +83,11 @@
 
 @code {
     [Parameter, EditorRequired] public List<PrForecastItem> Items { get; set; } = default!;
-    [Parameter] public List<string> TooFar { get; set; } = new();
     [Parameter] public EventCallback<string> OnStats { get; set; }
 
     private const int Shown = 5;
-    private const double W = 320, H = 132, Top = 6, Bottom = 126;
+    // Same scale for every lift: 3 months back on the left, 3 months ahead on the right, today in the middle
+    private const double Days = PrForecast.Ahead, W = 320, H = 150, Top = 26, Bottom = 142;
 
     private string? _picked;
     private bool _all;
@@ -108,35 +103,49 @@
     }
 
     private static string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    private static string Date(DateTime d) => d.ToString(d.Year == DateTime.Today.Year || Math.Abs((d - DateTime.Today).TotalDays) < 200 ? "MMM d" : "MMM yyyy");
+    private static string Date(DateTime d) => d.ToString(Math.Abs((d - DateTime.Today).TotalDays) < 200 ? "MMM d" : "MMM yyyy");
+    private static string Pct(double chance) => $"{Math.Clamp((int)Math.Round(chance * 100), 1, 99)}%";
 
-    private static string Range(PrForecastItem f) => f.Late is not { } late
-        ? $"Window: {Date(f.Early)} to 4+ months out"
-        : late == f.Early ? $"Very likely by {Date(late)}"
-        : $"Window: {Date(f.Early)} – {Date(late)}";
+    private static double X(double day) => 6 + (day + Days) / (2 * Days) * (W - 12);
+    private static string Tag(string css, double x, double y, string anchor, string text) =>
+        $"<text class=\"{css}\" x=\"{F(x)}\" y=\"{F(y)}\" text-anchor=\"{anchor}\">{text}</text>";
 
-    private record Chart(string Past, string Ahead, string Band, List<(double X, double Y)> Dots, double BarY, double NowX, double PrX, double From, double To);
+    private record Chart(string Past, string Ahead, List<(double X, double Y)> Dots, double NowY, double StarX, double StarY,
+        double StarTagY, string StarAnchor, double EndY, bool ShowEnd);
 
     private static Chart Plot(PrForecastItem f)
     {
-        double prDay = (f.Likely - DateTime.Today).TotalDays;
-        double from = Math.Min(f.Past[0].Day, -1), to = Math.Max(f.Ahead[^1].Day, prDay);
-        to += (to - from) * 0.05; // room for the star
-        double lo = Math.Min(f.Past.Min(p => p.Value), f.Ahead.Min(a => a.Low)), hi = Math.Max(f.Bar, Math.Max(f.Past.Max(p => p.Value), f.Ahead.Max(a => a.High)));
-        double pad = Math.Max((hi - lo) * 0.08, 0.5);
-        lo -= pad; hi += pad;
-        double X(double d) => 4 + (d - from) / (to - from) * (W - 8);
-        double Y(double v) => Bottom - (v - lo) / (hi - lo) * (Bottom - Top);
-        string P(double d, double v) => $"{F(X(d))},{F(Y(v))}";
+        // The PR line: flat until a session beats it, then a step up
+        var steps = new List<ForecastPoint>();
+        double pr = 0;
+        foreach (var p in f.Past)
+        {
+            if (p.Day < -Days) { pr = Math.Max(pr, p.Value); continue; }
+            if (steps.Count == 0) steps.Add(new ForecastPoint(pr > 0 ? -Days : p.Day, pr > 0 ? pr : p.Value));
+            if (p.Value <= pr + 0.05) continue;
+            if (pr > 0) steps.Add(new ForecastPoint(p.Day, pr));
+            pr = p.Value;
+            steps.Add(new ForecastPoint(p.Day, pr));
+        }
+        steps.Add(new ForecastPoint(0, f.BestValue));
 
-        // The forecast picks up where the last session left off
-        var last = f.Past[^1];
-        var ahead = f.Ahead.Prepend(new ForecastBand(last.Day, last.Value, last.Value, last.Value)).ToList();
+        // Sessions a long way under (light days) sit on the floor instead of squashing the rest
+        double end = Math.Max(f.LaterValue, f.TargetValue), starDay = (f.Likely - DateTime.Today).TotalDays;
+        var sessions = f.Past.Where(p => p.Day >= -Days).ToList();
+        double lo = Math.Max(f.BestValue * 0.75, Math.Min(steps[0].Value, sessions.Min(p => p.Value))), hi = end;
+        double Y(double v) => Bottom - 4 - (Math.Max(v, lo) - lo) / (hi - lo) * (Bottom - 4 - Top);
+
+        bool showEnd = f.LaterValue > f.TargetValue + 0.05 && starDay < Days - 4;
+        double sx = X(starDay), sy = Y(f.TargetValue), ey = Y(end);
+        var road = new List<(double X, double Y)> { (X(0), Y(f.BestValue)), (sx, sy) };
+        if (showEnd) road.Add((X(Days), ey));
+
+        // The star's label goes under it, clear of the line and the other labels
+        string anchor = sx > W - 40 ? "end" : "start";
         return new Chart(
-            string.Join(" ", f.Past.Select(p => P(p.Day, p.Value))),
-            string.Join(" ", ahead.Select(a => P(a.Day, a.Mid))),
-            string.Join(" ", ahead.Select(a => P(a.Day, a.High)).Concat(ahead.AsEnumerable().Reverse().Select(a => P(a.Day, a.Low)))),
-            f.Past.Select(p => (X(p.Day), Y(p.Value))).ToList(),
-            Y(f.Bar), X(0), X(prDay), from, to);
+            string.Join(" ", steps.Select(p => $"{F(X(p.Day))},{F(Y(p.Value))}")),
+            string.Join(" ", road.Select(p => $"{F(p.X)},{F(p.Y)}")),
+            sessions.Select(p => (X(p.Day), Y(p.Value))).ToList(),
+            Y(f.BestValue), sx, sy, sy + 22, anchor, ey, showEnd);
     }
 }
