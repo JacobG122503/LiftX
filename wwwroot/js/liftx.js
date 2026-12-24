@@ -305,6 +305,20 @@
         if (el.select) el.select();
     };
 
+    // ── Play an entrance animation when it scrolls into view, not while it's still off screen ──
+    // Adds .seen to the element once; the CSS keeps its animations paused until then.
+    const seenObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            e.target.classList.add('seen');
+            seenObserver.unobserve(e.target);
+        });
+    }, { threshold: 0.6 }) : null;
+    L.playWhenSeen = function (el) {
+        if (!el || !el.classList) return;
+        if (seenObserver) seenObserver.observe(el); else el.classList.add('seen');
+    };
+
     // ── PWA install hint ──
     L.isStandalone = function () {
         return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;

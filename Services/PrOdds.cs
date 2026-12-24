@@ -125,16 +125,16 @@ public static class PrOdds
     // ── The math ─────────────────────────────────────────────────────────
 
     /// <summary>Recent form: level (avg of the last 3), momentum (slope per day) and day-to-day bounce (sd).</summary>
-    private sealed record FormModel(double Level, double LevelX, double LastX, double Gap, double Slope, double Sd)
+    internal sealed record FormModel(double Level, double LevelX, double LastX, double Gap, double Slope, double Sd)
     {
         /// <summary>Expected best set <paramref name="k"/> sessions from now.</summary>
         public double Predict(int k) => Level + Slope * (LastX + k * Gap - LevelX);
     }
 
-    private static List<ExerciseSummary> Recent(List<ExerciseSummary> ses, DateTime end) =>
+    internal static List<ExerciseSummary> Recent(List<ExerciseSummary> ses, DateTime end) =>
         ses.Where(s => s.Date >= end.AddDays(-MaxDaysBack)).TakeLast(Window).ToList();
 
-    private static FormModel Model(List<ExerciseSummary> recent, Func<ExerciseSummary, double> value, double best, double floorShare, double floorAbs)
+    internal static FormModel Model(List<ExerciseSummary> recent, Func<ExerciseSummary, double> value, double best, double floorShare, double floorAbs)
     {
         var xs = recent.Select(s => (s.Date - recent[0].Date).TotalDays).ToArray();
         var ys = recent.Select(value).ToArray();
@@ -166,7 +166,7 @@ public static class PrOdds
     private static double Chance(FormModel m, double bar, int k) => 1 - Phi((bar - m.Predict(k)) / m.Sd);
 
     /// <summary>Intercept and slope of the least-squares line.</summary>
-    private static (double A, double B) Fit(double[] xs, double[] ys)
+    internal static (double A, double B) Fit(double[] xs, double[] ys)
     {
         double mx = xs.Average(), my = ys.Average(), sxy = 0, sxx = 0;
         for (int i = 0; i < xs.Length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); }

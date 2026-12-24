@@ -240,6 +240,12 @@ else
             </section>
         }
 
+        @* ── PR forecast ── *@
+        @if (ins.Forecast.Count > 0)
+        {
+            <PrForecastCard Items="ins.Forecast" TooFar="ins.ForecastTooFar" OnStats="n => _statsFor = n" />
+        }
+
         @* ── Next PRs ── *@
         @if (ins.PrTargets.Count > 0)
         {

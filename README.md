@@ -7,7 +7,8 @@ A lifting tracker that runs as a web app on your phone. Your data lives in one J
 - **Calendar**: every day you lifted; tap a day to view, edit, delete, or turn it into a routine
 - **Stats**: a chart for every exercise, with muscle, range, metric and sort filters
 - **Insights**: a training score, an overall strength graph, what to work on next (overdue muscles, stalled lifts, weights you're ready to raise,
-  PRs within reach), muscle readiness and balance, close PRs, rising/slipping lifts,
+  PRs within reach), muscle readiness and balance, a forecast of when your
+  next PRs should land, close PRs, rising/slipping lifts,
   weekly rhythm, rep ranges, milestones, and all-time totals (with the share image)
 - **Theme**: any main color + accent (default Graphite + mediumseagreen)
 

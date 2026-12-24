@@ -53,6 +53,10 @@ public sealed class InsightsSnapshot
     public Split? UpperLower { get; set; }
 
     public List<PrTarget> PrTargets { get; } = new();
+    /// <summary>When the next PR on each current lift should land, soonest first.</summary>
+    public List<PrForecastItem> Forecast { get; } = new();
+    /// <summary>Current lifts whose next PR is too far out to put a date on.</summary>
+    public List<string> ForecastTooFar { get; } = new();
     public List<Mover> Rising { get; } = new();
     public List<Mover> Slipping { get; } = new();
 
@@ -362,6 +366,14 @@ public static class InsightsEngine
 
         // Best odds first
         ins.PrTargets.AddRange(PrOdds.Shortlist(odds, 5));
+
+        // Dates only make sense while you're training
+        if (!ins.Away)
+        {
+            var (onPace, tooFar) = PrForecast.Build(stats, odds, end);
+            ins.Forecast.AddRange(onPace);
+            ins.ForecastTooFar.AddRange(tooFar);
+        }
 
         // Movers: the last 90 days of each lift, compared to where it started
         var movers = new List<Mover>();

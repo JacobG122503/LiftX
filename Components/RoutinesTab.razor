@@ -33,44 +33,36 @@
     @foreach (var r in S.Data.Routines)
     {
         var routine = r;
-        var expanded = _expanded.Contains(r.Id);
-        var shown = expanded ? r.Exercises : r.Exercises.Take(3).ToList();
-        var more = r.Exercises.Count - shown.Count;
+        var open = _expanded.Contains(r.Id);
         <div class="card routine-card">
             <div class="routine-head">
-                <button class="routine-head-main" @onclick="() => ToggleExpand(routine)">
-                    <span class="routine-name">@r.Name</span>
-                    <span class="routine-sub">@r.Exercises.Sum(e => e.Sets) sets</span>
+                <button class="routine-head-main" @onclick="() => ToggleExpand(routine)" aria-expanded="@(open ? "true" : "false")">
+                    <Icon Name="@(open ? "chevron-down" : "chevron-right")" Size="20" Stroke="2.6" />
+                    <span class="routine-head-text">
+                        <span class="routine-name">@r.Name</span>
+                        <span class="routine-sub">@r.Exercises.Sum(e => e.Sets) sets</span>
+                    </span>
                 </button>
                 <button class="icon-btn" @onclick="() => Menu(routine)" aria-label="Routine options"><Icon Name="more" /></button>
-            </div>
-            @foreach (var ex in shown)
-            {
-                var exName = ex.Name;
-                <div class="routine-ex">
-                    <ExAvatar Name="@ex.Name" />
-                    <div class="row-main">
-                        <div class="row-title">@ex.Name</div>
-                        <div class="row-sub">@ex.Sets @(ex.Sets == 1 ? "set" : "sets")</div>
-                    </div>
-                    <StatsButton Name="@exName" OnClick="() => _statsFor = exName" />
-                </div>
-            }
-            <div class="routine-foot">
-                @if (more > 0)
-                {
-                    <button class="more-link" @onclick="() => ToggleExpand(routine)">and @more more...</button>
-                }
-                else if (expanded && r.Exercises.Count > 3)
-                {
-                    <button class="more-link" @onclick="() => ToggleExpand(routine)">show less</button>
-                }
-                else
-                {
-                    <span></span>
-                }
                 <button class="btn-3d btn-small" @onclick="() => Start(routine)">START</button>
             </div>
+            @if (open)
+            {
+                <div class="routine-body">
+                    @foreach (var ex in r.Exercises)
+                    {
+                        var exName = ex.Name;
+                        <div class="routine-ex">
+                            <ExAvatar Name="@ex.Name" />
+                            <div class="row-main">
+                                <div class="row-title">@ex.Name</div>
+                                <div class="row-sub">@ex.Sets @(ex.Sets == 1 ? "set" : "sets")</div>
+                            </div>
+                            <StatsButton Name="@exName" OnClick="() => _statsFor = exName" />
+                        </div>
+                    }
+                </div>
+            }
         </div>
     }
 }
@@ -83,6 +75,7 @@
 @code {
     private bool _collapsed;
     private string? _statsFor;
+    /// <summary>Routines you've opened. Empty to start, so every routine shows as just its header.</summary>
     private readonly HashSet<string> _expanded = new();
 
     private void ToggleExpand(Routine r)

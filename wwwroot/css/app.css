@@ -832,14 +832,16 @@ select.input {
 .section-title { font-size: 1.35rem; font-weight: 800; }
 .section-count { font-size: 1.35rem; font-weight: 800; color: var(--muted); }
 
-.routine-card { padding: 16px 14px 14px; margin-bottom: 12px; }
-.routine-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
-.routine-head-main { flex: 1; display: flex; flex-direction: column; text-align: left; padding: 2px 4px; }
-.routine-name { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em; }
-.routine-sub { color: var(--text-2); font-size: 1rem; }
+.routine-card { padding: 10px 14px 10px 10px; margin-bottom: 10px; }
+.routine-head { display: flex; align-items: center; gap: 4px; }
+.routine-head .icon-btn, .routine-head .btn-3d { flex: none; }
+.routine-head-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 4px; }
+.routine-head-main svg { flex: none; color: var(--muted); }
+.routine-head-text { min-width: 0; display: flex; flex-direction: column; }
+.routine-name { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.routine-sub { color: var(--text-2); font-size: 0.92rem; }
+.routine-body { margin-top: 8px; padding: 6px 0 2px 4px; border-top: 1px solid var(--border); }
 .routine-ex { display: flex; align-items: center; gap: 14px; padding: 7px 2px; }
-.routine-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.more-link { color: var(--text-2); font-size: 1.02rem; padding: 6px 2px; }
 
 /* Routine editor */
 .re-summary { margin: 10px 4px 14px; }
@@ -2171,6 +2173,47 @@ html:has(.wk) { overscroll-behavior: none; }
     animation: ins-grow 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) 0.25s both;
 }
 .ins-split-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--surface); opacity: 0.9; }
+
+/* ── PR forecast ──
+   History draws in, the forecast opens out from it, then the gold star lands on the PR line.
+   Everything waits (paused) until liftx.playWhenSeen adds .seen. Gold here = the PR itself, same as the set rows. */
+.fc { padding: 14px; }
+.fc-head { display: flex; align-items: center; gap: 8px; }
+.fc-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.fc-date { font-size: 1.9rem; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; color: var(--gold-text); font-variant-numeric: tabular-nums; }
+.fc-lbl { font-size: 0.78rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fc-beat { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.fc-chart { display: block; width: 100%; height: auto; margin-top: 12px; overflow: visible; }
+.fc-now { stroke: var(--border); stroke-width: 1; }
+.fc-bar { stroke: var(--gold-3); stroke-width: 1.4; stroke-dasharray: 2 4; stroke-linecap: round; opacity: 0.85; }
+.fc-tick { fill: var(--gold-text); font-size: 10.5px; font-weight: 800; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fc-past { fill: none; stroke: var(--accent-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: fc-draw 0.8s cubic-bezier(0.45, 0.05, 0.35, 1) both; }
+.fc-dot { fill: var(--accent-ink); animation: fade-in 0.3s ease-out 0.55s both; }
+.fc-ahead { fill: none; stroke: var(--accent-ink); stroke-width: 2.2; stroke-dasharray: 1 5.5; stroke-linecap: round; animation: fc-open 0.6s ease-out 0.75s both; }
+.fc-band { fill: var(--accent); opacity: 0.16; animation: fc-open 0.6s ease-out 0.75s both; }
+.fc-star { fill: var(--gold-2); stroke: var(--gold-4); stroke-width: 0.8; stroke-linejoin: round; animation: fc-star 0.6s cubic-bezier(0.3, 1.8, 0.5, 1) 1.25s both; }
+.fc-ring { fill: none; stroke: var(--gold-2); stroke-width: 2; opacity: 0; animation: fc-ring 0.7s ease-out 1.35s; }
+.fc-main:not(.seen) :is(.fc-past, .fc-dot, .fc-ahead, .fc-band, .fc-star, .fc-ring) { animation-play-state: paused; }
+@keyframes fc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes fc-open { from { clip-path: inset(-10px 100% -10px -10px); } to { clip-path: inset(-10px); } }
+@keyframes fc-star { from { transform: scale(0) rotate(-70deg); opacity: 0; } 60% { opacity: 1; } }
+@keyframes fc-ring { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(2.4); opacity: 0; } }
+.fc-x { position: relative; display: flex; justify-content: space-between; margin-top: 4px; font-size: 0.7rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fc-x-now { position: absolute; transform: translateX(-50%); }
+.fc-range { display: flex; align-items: center; gap: 7px; margin-top: 12px; font-size: 0.85rem; font-weight: 600; color: var(--text-2); }
+.fc-range .icon { flex: none; color: var(--muted); }
+.fc-unit { margin-left: auto; flex: none; font-size: 0.72rem; color: var(--muted); }
+.fc-list { margin: 12px -6px 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.fc-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px; border-radius: 11px; text-align: left; font-variant-numeric: tabular-nums; transition: background 0.15s; }
+.fc-row.active { background: var(--surface-2); }
+.fc-row-name { flex: 1; min-width: 0; font-weight: 700; font-size: 0.94rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-row-set { font-size: 0.82rem; color: var(--muted); }
+.fc-row-date { min-width: 54px; text-align: right; font-weight: 800; font-size: 0.9rem; }
+.fc-note { margin-top: 10px; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) {
+    .fc-past, .fc-dot, .fc-ahead, .fc-band, .fc-star { animation: none !important; }
+    .fc-ring { display: none; }
+}
 
 /* ── Next PRs ── */
 .ins-prs { display: grid; grid-template-columns: 1fr; gap: 10px; }
